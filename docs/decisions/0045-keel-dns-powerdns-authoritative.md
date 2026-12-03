@@ -1,31 +1,38 @@
 # 0045: Keel DNS, PowerDNS authoritative servers with automatic failover of names
 
 Date: 2026-10-24, second round 2026-11-23
-Status: **proposed, for the maintainer. Second round 2026-11-23.** The
+Status: **accepted, 2026-12-03.** The maintainer accepted the note on
+2026-12-03, with the items marked proposed below, and gave two answers
+for section 12: the replica asks for the certificate only when its copy
+is due for renewal, at most once an hour (2A), and a new primary with
+no ACME account sends one alert and makes no account (3A). Item 1 of
+the work list is `keel` pull request 353 (keel 0.23.119). The real
+tests of "Open points" are still to do. Second round 2026-11-23. The
 first round of 2026-10-24 replaced the 0045 part of handbook#38. The
 maintainer decided the premise there on 2026-10-02: Keel DNS is an
 appliance, it runs PowerDNS Authoritative, health checked answers use
 LUA records, and the servers run on different sites. Those points stand.
 
 The second round adds the automatic failover of names and rewrites the
-note as one text. The number stays, because the note was never accepted
-and nothing is built from it. The section "What changed in the second
+note as one text. The number stays, because the note was not accepted
+and nothing was built from it before the second round. The section "What changed in the second
 round" lists the changes. The evidence is the study
 `evidence/powerdns-failover-study-2026-11-23.md`, the laboratory test
 `evidence/2026-11-23-powerdns-5.1-standby-and-failover-record.md` ("the
 laboratory test" below), and the test of variant A
 `evidence/2026-11-23-powerdns-no-primary-servfail.md` ("the variant A
-test" below). Nothing here is implemented.
+test" below). Before item 1 of the work list, nothing here was
+implemented.
 
 The maintainer approved the rule of section 11 (the pair moves by
 itself, and its five limits) on 2026-11-23. He agreed to the scope of
-version 1 (section 10 I) on 2026-11-23, to confirm when the note is
-accepted. The items that this revision proposes are marked
+version 1 (section 10 I) on 2026-11-23, confirmed with the acceptance
+of the note. The items that this revision proposes are marked
 **(proposed)**. On 2026-11-23 he decided the answer when no address is
 up: SERVFAIL (section 7, variant A). The variant A test followed. On
 2026-11-24 he decided that variant A stays, with the result of Knot
-Resolver as a known limit. Two things are open: the acceptance of the
-note, and the tests that are still to do.
+Resolver as a known limit. The maintainer accepted the note on
+2026-12-03. The tests that are still to do stay open.
 
 ## What was asked
 
@@ -669,8 +676,8 @@ per address family. The design works per family:
 
 #### I. The scope of version 1
 
-The maintainer agreed on 2026-11-23, to confirm when the note is
-accepted:
+The maintainer agreed on 2026-11-23, and confirmed it with the
+acceptance of the note on 2026-12-03:
 
 1. **Version 1 covers only names whose TLS ends on the node.** The check
    then proves the node with no change to an edge, and the certificate
@@ -923,7 +930,7 @@ BR2, and no acknowledged write lost.
 7. After each move, the old holder rejoins as a replica and does not
    claim again.
 
-### 12. The certificate on the replica (proposed: a decided prerequisite)
+### 12. The certificate on the replica (a decided prerequisite)
 
 The replica's service check needs a valid certificate for each name of
 the pair. Keel gets a certificate by ACME `http-01` only, and refuses
@@ -937,19 +944,30 @@ replica. Without a certificate, rule 4 refuses every move.
 | (a) a copy | the replica asks the primary for the certificate and its key on the members' channel, as it asks for the Anubis key (`keel.system.anubiskey`, `keel.mesh.vipserve.shared`); the channel answers only the other member of the pair, with TLS inside WireGuard | the private key is on both nodes; a copy can be old if the primary stops for a long time |
 | (b) `dns-01` through Keel DNS with RFC 2136 | each node gets its own certificate from a TXT record | every pair then depends on Keel DNS, needs a TSIG key, and works only for zones on Keel DNS |
 
-**Decision (proposed): way (a).** It works with any DNS and makes no
+**Decision: way (a).** It works with any DNS and makes no
 pair depend on Keel DNS. The replica holds a full copy of the data of
 the pair already. What must be built:
 
 1. A new shared secret on the members' channel: the certificate and its
    key for the names of the pair.
-2. The replica asks again at each `keel database watch` run, and
-   replaces its copy when the primary's certificate is newer and valid.
-   The Anubis key is never replaced, but a certificate is renewed, so
-   this rule differs.
-3. The renewal job runs only on the primary. The role hook turns it on
-   at a promote and off on a replica. After a move, the new primary
-   renews by `http-01`, because DNS now gives its address.
+2. The replica asks only when its own copy is due for renewal: the
+   copy is missing, self-signed, does not cover a name of the pair, or
+   is in the renewal window of the primary (30 days or less). It asks
+   at most once an hour, not at each `keel database watch` run. The
+   reason: less traffic between sites, and the private key crosses the
+   channel less often, with the same result, because the primary also
+   renews only in that window. The replica replaces its copy only when
+   the primary's certificate is valid, covers each name, and ends
+   later. The Anubis key is never replaced, but a certificate is
+   renewed, so this rule differs (maintainer's answer 2A, 2026-12-03).
+3. The renewal job runs only on the primary. `keel database watch`
+   turns it on at the primary and off on a replica. After a move, the
+   new primary renews by `http-01`, because DNS now gives its address.
+4. A new primary that has no ACME account cannot renew. When its
+   certificate is in the renewal window, it sends one alert, and it does
+   not make an account by itself, for now. The administrator sets
+   `tls.acme.agree_tos: true` and applies the spec on that node
+   (maintainer's answer 3A, 2026-12-03).
 
 **What must be tested:**
 
@@ -957,14 +975,16 @@ the pair already. What must be built:
 - A certificate near its end on the replica makes its service check
   fail (the 7 days of section 11).
 - After a move, the new primary renews.
+- A new primary with no ACME account sends one alert, and no more.
 
 ## How it is carried out
 
-**Work list, in order.** Nothing is started. Each item waits for the
-maintainer to accept this note.
+**Work list, in order.** The maintainer accepted this note on
+2026-12-03. Item 1 is built; the other items are not started.
 
 1. **The certificate on the replica** (section 12), in `Keel-Linux/keel`,
-   with its tests.
+   with its tests: `keel` pull request 353 (keel 0.23.119). Its real
+   test is still to do.
 2. **The check address** (section 10 A), in `Keel-Linux/keel` and
    `Keel-Linux/keel-web`: served before Anubis, never a redirect, the
    token per pair. First verify that `keel-front.d` serves it before
@@ -1025,10 +1045,10 @@ up is decided: SERVFAIL (section 7, variant A), chosen on 2026-11-23
 and kept on 2026-11-24 after the variant A test, with the result of Knot
 Resolver in forwarder mode as a known limit.
 
-**Open:** the acceptance of this note by the maintainer, with the items
-marked proposed.
+The maintainer accepted this note on 2026-12-03, with the items marked
+proposed.
 
-**Still to be tested before the note can be accepted** (the two
+**Still to be tested** (the two
 laboratory tests proved the build on trixie, PowerDNS on hot standbys,
 the packet cache, redirects, the cold start, the check through a TCP
 proxy, variant A with `minimumFailures=1`, and its pass conditions with
@@ -1044,7 +1064,7 @@ Unbound and BIND):
    (section 12).
 5. The zone cache choice of section 4.
 6. Knot Resolver in iterating mode (pass condition 2 of section 7).
-7. Later, not a condition of acceptance: TLS that ends on a proxy
+7. Later: TLS that ends on a proxy
    (outside version 1), and the real tests of section 11 and section
    10 K at each netem profile of 0050.
 
