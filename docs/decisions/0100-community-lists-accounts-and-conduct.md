@@ -1,10 +1,13 @@
 # 0100: The community talks on mailing lists, and git.pop.coop accounts are approved by hand
 
 Date: 2026-12-04
-Status: **proposed.** The maintainer gave the direction on 2026-12-04
-(see "What was asked") and answered 5 questions on 2026-12-04 (see
-"Questions for the maintainer, answered"). Questions 6 and 7 stay open.
-Nothing is built. The lists do not run yet (section 4).
+Status: **accepted, 2026-12-04.** The maintainer gave the direction on
+2026-12-04 (see "What was asked") and answered 6 questions the same
+day (see "Questions for the maintainer, answered"). He approved the
+site pages (keel-linux.github.io pull request 19) for production on
+2026-12-04, which answers question 7. Question 6 stays open. Nothing
+is built for the lists. They do not run yet (section 4). The
+maintainer accepted the note on 2026-12-04.
 
 Sources, read on 2026-12-04: decisions 0006, 0056 (with its amendment),
 0083, 0092, 0094, 0096 and 0098; the sign-up page of git.pop.coop; the
@@ -240,6 +243,7 @@ The maintainer answered on 2026-12-04:
 3. **The list names.** `keel-announce`, `keel-users` and `keel-devel`.
 4. **The host name of the lists.** `lists.keellinux.org`.
 5. **The GitHub bridge.** It stays until the lists run.
+7. **The site text.** Approved for production on 2026-12-04.
 8. **The time to answer a security report.** Within 7 days.
 
 ## Questions for the maintainer, open
@@ -247,9 +251,6 @@ The maintainer answered on 2026-12-04:
 6. **The OpenPGP key for security reports.** Does the address get a
    key? Recommendation: not now. A key is a question of key custody,
    which only the maintainer decides.
-7. **The site text.** The site pull request in
-   `keel-linux.github.io` names the sponsor and links the Debian Code
-   of Conduct. Is the text right?
 
 ## What this amends
 
@@ -260,7 +261,7 @@ The maintainer answered on 2026-12-04:
 
 ## Work list
 
-1. The maintainer answers questions 6 and 7.
+1. The maintainer answers question 6.
 2. The site pull request merges with the answers.
 3. `SECURITY.md` and `security.txt` (section 3).
 4. The inbound mail note.
