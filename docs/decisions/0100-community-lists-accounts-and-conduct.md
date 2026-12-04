@@ -2,8 +2,9 @@
 
 Date: 2026-12-04
 Status: **proposed.** The maintainer gave the direction on 2026-12-04
-(see "What was asked"). The details in "Decision" are recommendations
-for his review. Nothing is built. The lists do not run yet (section 4).
+(see "What was asked") and answered 5 questions on 2026-12-04 (see
+"Questions for the maintainer, answered"). Questions 6 and 7 stay open.
+Nothing is built. The lists do not run yet (section 4).
 
 Sources, read on 2026-12-04: decisions 0006, 0056 (with its amendment),
 0083, 0092, 0094, 0096 and 0098; the sign-up page of git.pop.coop; the
@@ -114,7 +115,7 @@ account.
    web front end and Postorius for the settings of a subscriber. A
    person reads and posts on the web or by email. The archives are
    public.
-2. Three lists are proposed:
+2. Three lists at `lists.keellinux.org` (answers 3 and 4):
 
    | List | For | Who posts |
    | --- | --- | --- |
@@ -129,7 +130,9 @@ account.
 5. **GitHub stays a mirror.** This note adds no community function on
    GitHub. The site names git.pop.coop as the place for issues and
    pull requests. The issue and pull request bridge of the amendment of
-   0056 is a separate question (question 5).
+   0056 stays until the lists run (answer 5). It is the only path today
+   for a person with no account. When the lists run, the maintainer
+   decides again.
 
 ### 2. An account on git.pop.coop
 
@@ -140,8 +143,8 @@ account.
    the whole instance of the sponsor. It needs email confirmation off,
    so an address is never checked. Each automated sign-up becomes an
    inactive account that an administrator must look at.
-3. **The request.** A person sends an email to the request address
-   (question 1) with:
+3. **The request.** A person sends an email to
+   `navigator@keellinux.org` (answer 1) with:
    - the user name that the person wants;
    - the email address for the account;
    - one or two sentences about the work: a test, a defect, a package,
@@ -150,8 +153,8 @@ account.
    the request and makes the account, by the administration page or
    with `forgejo admin user create --username NAME --email ADDRESS
    --random-password --must-change-password`. The person sets a password
-   with "Forgot password" on the sign-in page. This needs mail from
-   git.pop.coop (question 2). A request with no reason, or from a bulk
+   with "Forgot password" on the sign-in page. git.pop.coop sends that
+   mail (answer 2). No password goes in an email. A request with no reason, or from a bulk
    address, gets no account.
 5. **What a new account can do.** Open issues, comment, fork and open
    pull requests in the public repositories of `Keel-Linux`. Write
@@ -163,11 +166,12 @@ account.
 ### 3. A security report
 
 1. Forgejo has no confidential issue (section 3 of "What is true
-   today"). Thus a security report goes to a private email address
-   (question 1), not to an issue.
+   today"). Thus a security report goes to the private address
+   `navigator@keellinux.org` (answer 1), not to an issue. The same
+   address takes account requests.
 2. The report names the image or the package and its version, what a
    person can do, and the steps to do it again.
-3. The maintainer answers the reporter (question 8 for the time). A
+3. The maintainer answers the reporter within 7 days (answer 8). A
    fix follows the security path of 0073 and 0096: a fix goes first in
    the queue, and an advisory follows, as the advisory of 2026-11-23
    did.
@@ -175,7 +179,7 @@ account.
    or for no name.
 5. A `SECURITY.md` in the `.github` profile repository of the
    organization and a `security.txt` on keellinux.org give the same
-   address, after the address exists.
+   address.
 
 ### 4. The lists: what comes first
 
@@ -189,8 +193,8 @@ The lists depend on 4 steps, in this order:
    layer from the Debian 13 packages, with the first boot questions of
    0076.
 3. **Commissioning** (0075) on two sites. With no pass, no image.
-4. **The lists** on a Keel node of the project, with the three lists of
-   section 1. Then the site removes "coming soon".
+4. **The lists** at `lists.keellinux.org` on a Keel node of the
+   project, with the three lists of section 1. Then the site removes "coming soon".
 
 Until step 4, the channels are the issues on git.pop.coop and the
 account request by email.
@@ -225,49 +229,42 @@ account request by email.
    the instance are its own. A change of a `[service]` setting is a
    decision of the sponsor, not of this note.
 
-## Questions for the maintainer
+## Questions for the maintainer, answered
 
-1. **The addresses.** Which address takes account requests, and which
-   takes security reports? Recommendation: `accounts@keellinux.org`
-   and `security@keellinux.org`, two mailboxes that the maintainer
-   reads. The site has placeholders until they exist. A check is
-   necessary that mail to keellinux.org arrives.
-2. **Mail from git.pop.coop.** Can git.pop.coop send mail, for "Forgot
-   password"? If not, the administrator sends a first password by
-   another channel. Recommendation: mail on, no password in an email.
-3. **The list names.** `keel-announce`, `keel-users`, `keel-devel`?
-   Recommendation: yes.
-4. **The host name of the lists.** For example `lists.keellinux.org`.
-   Recommendation: yes, decided in the inbound mail note.
-5. **The GitHub bridge.** "The GitHub copy stays a push mirror only":
-   does the issue and pull request bridge of the amendment of 0056
-   stop? Recommendation: keep the bridge until the lists run, because
-   it is the only path today for a person with no account. Then
-   decide again.
+The maintainer answered on 2026-12-04:
+
+1. **The addresses.** One address for account requests and security
+   reports: `navigator@keellinux.org`.
+2. **Mail from git.pop.coop.** git.pop.coop sends mail. Thus "Forgot
+   password" works for a new account.
+3. **The list names.** `keel-announce`, `keel-users` and `keel-devel`.
+4. **The host name of the lists.** `lists.keellinux.org`.
+5. **The GitHub bridge.** It stays until the lists run.
+8. **The time to answer a security report.** Within 7 days.
+
+## Questions for the maintainer, open
+
 6. **The OpenPGP key for security reports.** Does the address get a
    key? Recommendation: not now. A key is a question of key custody,
    which only the maintainer decides.
 7. **The site text.** The site pull request in
    `keel-linux.github.io` names the sponsor and links the Debian Code
    of Conduct. Is the text right?
-8. **The time to answer a security report.** Recommendation: a first
-   answer within 7 days, written on the site.
 
 ## What this amends
 
-- 0056: GitHub gets no community function. The bridge stays until
-  question 5 is answered.
+- 0056: GitHub gets no community function. The bridge stays until the
+  lists run (answer 5).
 - 0092: not amended by this note. The inbound mail note of section 4
   amends it.
 
 ## Work list
 
-1. The maintainer answers the questions.
-2. The addresses exist and receive mail.
-3. The site pull request merges with the answers.
-4. `SECURITY.md` and `security.txt` (section 3).
-5. The inbound mail note.
-6. The Mailman 3 image, its commissioning, and the lists.
+1. The maintainer answers questions 6 and 7.
+2. The site pull request merges with the answers.
+3. `SECURITY.md` and `security.txt` (section 3).
+4. The inbound mail note.
+5. The Mailman 3 image, its commissioning, and the lists.
 
 ## Related notes
 
