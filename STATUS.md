@@ -3746,3 +3746,28 @@ upgrade test of decision 0090; the channel half of apt#112; a signed
 word); M1 and M2 of the apt#124 review.
 
 The evidence is `evidence/2026-11-24-release-2026-11-19.md`.
+
+## 2026-12-04: release 2026-12-03 (stable) and release 2026-12-04 (testing)
+
+Release 2026-12-03 revision 1 is in the channel `stable`: Core 19.0-16,
+Web 19.0-16, LNMP 19.0-9, LNPP 19.0-12, PostgreSQL 19.0-12, MariaDB
+19.0-14, Redis 19.0-15, Laravel 19.0-10, WordPress 19.0-24, Odoo 19.0-21
+and ntfy 19.0-9, with an index of 11 records. Release 2026-12-04 revision
+1 is in the channel `testing`: Nextcloud 19.0-6 and NodeBB 19.0-11. The
+images have the usage screen of decision 0098 (keel 0.23.118, pool
+`stable-7`).
+
+- 98 commissioning passes on BR1 and BR2. The backend proof is the check
+  on the machine (`https://127.0.0.1:12321/` answers 200), not a
+  screenshot.
+- The 26 images, signatures, channels and index were checked from outside.
+- Forgejo releases 1106 to 1116, and pre-releases 1117 and 1143. The image
+  assets of earlier Forgejo releases were deleted (disk full); the mirror
+  is the download source.
+- The 11 application pages show the new revisions.
+- Open: the NodeBB vm-iso reboot stop seen once (tkl-installer#8,
+  .github#71); the real run of the mirror prune waits for the maintainer.
+- Round 2026-11-27 is superseded. Its stopped publication left additions
+  on the mirror; Core 19.0-16 uses the same bytes.
+
+The evidence is `evidence/2026-12-04-release-2026-12-03.md`.
