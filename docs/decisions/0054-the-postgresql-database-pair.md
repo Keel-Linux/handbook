@@ -353,3 +353,55 @@ cost (0031). The planned promote is not changed: it drains the standby
 first.
 
 This is implemented in keel 0.23.88 (Keel-Linux/keel#290).
+
+## Amendment 2026-12-06: no move by itself while the primary commits alone
+
+**Status: implemented in keel 0.23.125 (keel pull request 367, merge
+`6de3886`), waiting for the confirmation of the maintainer**, because it
+changes the cost that the amendment of 2026-11-06 accepted.
+
+Found in the real test of keel issue 360 and filed as keel issue 366. The
+approved rule that it follows (decision 0045, section 11, limit 2): "The
+replica is behind. The move waits until it is caught up." The rule given
+for this work: keel never acknowledges a write that a move it makes by
+itself can discard. Evidence:
+`evidence/2026-12-06-keel-0.23.125-holder-alone-real-test.md`.
+
+**What was found.** A primary that committed alone was cut off from the
+mesh. It dropped the VIP at its release time, but its PostgreSQL took local
+writes for 57 s into the cut. No write was lost in that test, because the
+other member had no copy and could not claim. In another order, the other
+member streams and is not fenced while the primary commits alone (the
+fallback of 2026-11-06, or the time between a take-back and the next watch
+run). Then a cut of the primary lets the other member claim at the end of
+the lease, and the old primary's rejoin discards what it acknowledged alone.
+
+**The rule (keel 0.23.125):**
+
+- Before the primary empties `synchronous_standby_names` (after
+  `--old-primary-gone`, after an expired lease, after the take-back of keel
+  issue 360, and at the fallback of the watch), it writes a statement to
+  etcd that it commits alone. It writes it in one transaction on the
+  counter's revision, with its own claim in the counter. A primary that is
+  cut off from the majority cannot write it. It then does not commit alone,
+  and the watch does not fall back: its commits wait.
+- While the statement holds the counter's claim, the other member does not
+  claim at the end of the lease. Its claim's transaction compares the
+  statement's revision as it read it. The old primary takes the VIP back
+  when it returns (keel issue 360). If it never returns, the operator runs
+  `keel database promote --old-primary-gone` on the other member.
+- The primary removes the statement once its synchronous line is back,
+  the standby is synchronous, and the standby flushed the position of that
+  moment, in the same run of the watch or the follow.
+- A primary that commits alone and has had no renewal of its lease that
+  the majority confirmed for 6 s is stopped, as the first step of `keel
+  database follow`.
+
+**What this replaces.** The amendment of 2026-11-06 said: "The cost,
+accepted: during a fallback, a commit is on the primary only. If the
+primary is lost before the standby streams again, a failover loses the
+commits that the standby did not receive." This is no longer true for a
+move that keel makes by itself. The cost now is availability: when a
+primary that commits alone is lost, the pair has no writable server until
+the primary returns or the operator runs `keel database promote
+--old-primary-gone`. A planned `keel vip promote` is not changed.
