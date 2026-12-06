@@ -356,9 +356,12 @@ This is implemented in keel 0.23.88 (Keel-Linux/keel#290).
 
 ## Amendment 2026-12-06: no move by itself while the primary commits alone
 
-**Status: implemented in keel 0.23.125 (keel pull request 367, merge
-`6de3886`), waiting for the confirmation of the maintainer**, because it
-changes the cost that the amendment of 2026-11-06 accepted.
+**Status: confirmed by the maintainer, 2026-12-06.** It is implemented
+in keel 0.23.125 (keel pull request 367, merge `6de3886`). It changes the
+cost that the amendment of 2026-11-06 accepted. The maintainer confirmed
+the rule: while the primary commits alone, the other member does not
+take the VIP by itself. No loss of an acknowledged write is more
+important than the time without a writable server.
 
 Found in the real test of keel issue 360 and filed as keel issue 366. The
 approved rule that it follows (decision 0045, section 11, limit 2): "The
