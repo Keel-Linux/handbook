@@ -914,6 +914,22 @@ In each of these cases, the node stays as it is and sends an alert to
 ntfy (0063) once, with the case number. The administrator can still run
 `keel database promote`.
 
+**The old holder takes the VIP back (amendment of 2026-12-06, keel#360,
+keel 0.23.123).** A case that is not one of the five limits: the holder
+is cut off from the majority while the replica is fenced, because it is
+still reseeding or is not caught up after an earlier failure. The
+replica correctly does not claim. Before keel 0.23.123, the old holder
+was fenced on its own claim too, and the pair had no writable server
+until the administrator ran `keel database promote --old-primary-gone`.
+Now the old holder claims again by itself when, for 21 s in a row, etcd
+answers it with the majority, the counter of the VIP still holds its own
+claim (no node claimed after it, so it holds every write), and the
+lease of that claim is gone. A replica that can claim does so within
+19 s, so it has the first turn. The claim is the counter's transaction,
+so two holders cannot follow. Limit 2 stays: a replica that is behind
+never takes writes. Real test: evidence of 2026-12-06,
+`evidence/2026-12-06-keel-0.23.123-old-holder-takes-back-real-test.md`.
+
 #### Real tests of the pair change
 
 On a `cloud_advanced` pair, BR1 and BR2, with the witness on BR3, at the
