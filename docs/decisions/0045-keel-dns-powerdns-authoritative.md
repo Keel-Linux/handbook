@@ -915,7 +915,7 @@ ntfy (0063) once, with the case number. The administrator can still run
 `keel database promote`.
 
 **The old holder takes the VIP back (amendment of 2026-12-06, keel#360,
-keel 0.23.123).** A case that is not one of the five limits: the holder
+keel 0.23.123; approved by the maintainer, 2026-12-06).** A case that is not one of the five limits: the holder
 is cut off from the majority while the replica is fenced, because it is
 still reseeding or is not caught up after an earlier failure. The
 replica correctly does not claim. Before keel 0.23.123, the old holder
