@@ -35,10 +35,10 @@ quorum. The questions:
 | Commit with `synchronous_commit = local`, same node | p50 1.4 ms | p50 1.4 ms |
 | Commit latency, one copy at 135 ms, the other at 255 ms | not run | p50 147 ms, p90 238 ms, p99 301 ms |
 | 1 replica down: writes | **continue**: 261 acknowledged, 0 errors, longest gap 1.6 s; p50 292 ms, p99 1114 ms | **continue**: 267 acknowledged, 0 errors, longest gap 1.8 s; p50 298 ms, p99 1025 ms |
-| 2 replicas down: writes | **stop**: 0 acknowledged while they were down (63 s), no commit alone; first write 15 s after the copies returned | **stop**: 0 acknowledged while they were down (68 s), no commit alone; first write 13 s after the copies returned |
+| 2 replicas down: writes | **stop**: 0 acknowledged while they were down (63 s), no commit alone; first write 15 s after the copies returned (no netem on the restarted copies) | **stop**: 0 acknowledged while they were down (68 s), no commit alone; first write 13 s after the copies returned (no netem on the restarted copies) |
 | Site loss, primary on BR1 | claim 26.6 s, first write 49.5 s, **0 lost** of 2486 | see the note under the table |
 | Site loss, primary on BR2 | see the note under the table | promotion 21.7 s, first write 178.1 s, **0 lost** of 1807 |
-| Site loss, primary on BR1, second run | not run | promotion 24.3 s, first write 178.7 s, **0 lost** of 1268 |
+| Site loss, primary on BR1, second run | not run | does not count for the times: `qa` still had the `pg_hba` defect (see below); promotion 24.3 s, first write 178.7 s, **0 lost** of 1268 |
 | Partition of the primary (cut from both other sites) | old primary stopped at 8.6 s; claim 27.6 s; first write 64.4 s; **0 acknowledged by the old primary after the cut; 0 lost** | old primary demoted itself at 9.0 s (done at 15.7 s); promotion 23.4 s; first write 202.1 s; **0 acknowledged by the old primary after the cut; 0 lost** of 2454 |
 | The agent of the primary frozen (SIGSTOP), PostgreSQL up | old primary acknowledged 53 writes for 21.4 s, then none; claim 28.4 s; the client stayed on the old primary until the agent continued at 79.5 s; **0 lost** of 3583 | old primary acknowledged 56 writes for 22.3 s, then none; promotion 29.8 s; the client stayed on the old primary until the agent continued at 79.3 s; first write on the new primary 171.9 s; **0 lost** of 2933 |
 | A lagging copy, then site loss of the primary | the copy that was not behind claimed at 21.9 s; first write 64.5 s; **0 lost** of 4069 | the copy that was not behind was promoted at 24.3 s; first write 213.4 s; **0 lost** |
@@ -58,15 +58,19 @@ defect of this test set-up, not of the design, and each is fixed:
 - Form B, site loss of BR1 (22:14): the `pg_hba` of the test set-up had no
   line for a replication connection from `::1`. Patroni could not read the
   timeline of a replica and did not elect. After the fix the pair moved.
-  No write was lost (713 acknowledged).
+  No write was lost (713 acknowledged). The fix did not reach `qa`, which
+  was down at that time, so `qa` still had the defect in the next run
+  (22:20). That run counts for the loss, not for the times.
 
 ### What the results say
 
 - **No acknowledged write was lost in any case, in either form.** With a
   quorum commit, a commit waits for 1 of the 2 other copies. When the
   primary is lost, the 2 other copies together hold every acknowledged
-  write. Both forms elect the copy with the newest position, and both
-  refuse while the position of a copy that can hold writes is not known.
+  write. In the lagging case, both forms elected the copy with the newest
+  position. Both forms also have a rule to refuse a move while the
+  position of such a copy is not known (the prototype's rule, Patroni's
+  quorum vote). That refusal was not tested.
 - **No copy committed alone.** The synchronous line never became empty.
   With 2 copies down, writes stopped, and the primary stopped (form A) or
   demoted itself (form B). The fallback of 2026-11-06 and the statement of
@@ -94,12 +98,12 @@ defect of this test set-up, not of the design, and each is fixed:
 - **BR3-THIN did not answer** (ssh and ping timed out at 20:2x, 21:1x and
   22:0x). The third copy `qc` ran on the BR1 test VM, with the same netem
   delay as a real third site. A whole-site loss of BR1 therefore stopped
-  only the CT of the primary, not `qc`. The test with the primary on BR2
+  only the CT of the primary, not `qc`. The third site is simulated. The test with the primary on BR2
   stopped a CT on a different physical machine.
 - Packages from Debian 13: `postgresql-17 17.12-0+deb13u1`, `etcd-server
   3.5.16-4`, `patroni 4.0.7-3~deb13u1`, `python3-etcd 0.4.5-6`.
-- A WireGuard network between the 4 CTs, because the BR2 test VM takes no
-  inbound TCP from outside. The MTU of the tunnel is 1380. etcd and
+- A WireGuard network between the 4 CTs, because one of the test VMs takes
+  no inbound TCP connection. The MTU of the tunnel is 1380. etcd and
   PostgreSQL listen only on the tunnel, and an nftables table drops their
   ports from other interfaces.
 - netem on the host side of the veth of each copy: `delay 125ms 12ms loss
@@ -221,7 +225,8 @@ What the Debian package needs:
   round trips about 250 ms, 2 standbys streaming. After a case that
   restarted a CT, netem was put back, because `pct start` makes a new
   veth. The copy that rejoined copied its data with netem off, to save
-  time. No case was measured while netem was off.
+  time. Each case started with netem on all 3 copies. The recovery after
+  2 copies returned had no netem on the 2 restarted copies.
 - Number of runs: one run for each case and form, and a second run of the
   site loss in form B.
 
@@ -251,9 +256,9 @@ the same PostgreSQL behaviour. To test next:
 ## Other findings
 
 - **The MTU of the tunnel.** With the default WireGuard MTU of 1420, a
-  packet of 1500 bytes from the BR2 test VM did not arrive (a ping of 1452
-  bytes failed, of 1432 bytes passed). A bulk copy from BR2 nearly stopped
-  (3 MB in 5 minutes). With MTU 1380 it worked. keel already has `keel
+  full-size packet did not cross the path between the test VMs. A bulk
+  copy in one direction nearly stopped (3 MB in 5 minutes). With MTU 1380
+  it worked. keel already has `keel
   network mtu`; a test network without it shows this fault.
 - **A stall of 68.7 s with 1 replica down (20:55, before the MTU fix and
   before `tcp_retries2 = 5`).** The stream to the only replica stopped
@@ -262,7 +267,9 @@ the same PostgreSQL behaviour. To test next:
   proven. Every later `terminating walreceiver due to timeout` line came
   from a cut that the test made on purpose.
 - **A reseed over the netem link is slow.** The reseed of a 31 MB database
-  took about 7 minutes. `pg_rewind` took 4 s to 2 minutes.
+  took about 7 minutes. Without netem, `pg_rewind` took about 4 s. Under
+  netem, one rewind had not finished after 4 minutes; the test then
+  removed netem for each rejoin.
 - **A client that stays on the old primary.** When the agent of the
   primary is frozen, PostgreSQL still answers "read-write". Its commits
   wait, because both replicas detached, and the client does not leave it.
@@ -277,6 +284,14 @@ the same PostgreSQL behaviour. To test next:
 ## Not tested
 
 - A real third site: BR3-THIN was off line.
+- The refusal: the newest copy with PostgreSQL down and etcd up when the
+  primary is lost. Both forms must then wait.
+- A site loss that takes the etcd leader with it. Before each site loss
+  the etcd leader was moved away.
+- How Patroni stops the acknowledgements of a frozen primary. In the one
+  run, the acknowledgements stopped when the lease ended; the mechanism
+  in Patroni was not observed.
+- More than one run per case, except the site loss in form B.
 - The kernel watchdog (softdog). A CT cannot have its own: a softdog in a
   CT resets the whole VM. A watchdog needs a copy in a VM.
 - A clock jump. The leases of etcd count on the etcd leader's monotonic
