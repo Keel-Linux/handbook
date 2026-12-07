@@ -388,6 +388,20 @@ To verify by a real test, with 2 centres and the tie-breaker:
    no acknowledged write is lost.
 5. A partition of each centre, and the loss of the tie-breaker.
 
+**Result, 2026-12-07** (evidence
+`evidence/2026-12-07-patroni-two-centres-real-test.md`, with the
+tie-breaker in the simulated third zone): points 1 to 5 are verified,
+and no acknowledged write was lost in any case. One consequence is now
+measured: after the loss or the cut of the whole primary centre, `b1`
+takes the role with every acknowledged write, but it is the only copy
+left. With `synchronous_mode_strict` it does not commit alone, so writes
+wait until a copy of the primary centre follows it again: 85 s after the
+power came back in one run, and 340 s after a cut healed in another,
+because the copy needed `pg_rewind` over the slow link. keel keeps the
+strict mode: no copy commits alone. The third data centre (point 4)
+removes this wait. Until then it is a named limit of the 2-centre
+layout, beside the double failure above.
+
 ### 4. When the third data centre exists
 
 One data copy goes to the third centre, and the etcd voter of the
@@ -459,10 +473,26 @@ independent tie-breaker of point 3, outside BR1 and BR2.
 3. The Patroni path in keel: the declared configuration, the packages,
    the VIP callback and the alert of the fallback. The service checks of
    0045 section 11 use the API of Patroni.
+   **State, 2026-12-07:** keel pull request 376 (keel 0.23.129): the
+   spec key `database.server.replication.manager: patroni`, Patroni's
+   file from the spec, the VIP through the callback and keel's role
+   loop, the fallback alert, etcd's gateway on its own listener. Still
+   by hand: the etcd user and role of Patroni, its client certificate
+   without a CN, and the voter set (one voter per centre). The service
+   checks of 0045 section 11 do not call Patroni's API yet.
 4. The real test of the 2-centre layout (the 5 cases of point 3), and the
    same cases as the evidence of this note.
+   **State, 2026-12-07:** done in the simulated zones (evidence
+   `evidence/2026-12-07-patroni-two-centres-real-test.md`): 0
+   acknowledged writes lost in 13 runs, a move by itself in each case
+   that needs one, and the first write within 60 s except after the loss
+   or the cut of the primary centre (point 3, "Result").
 5. The move of a current keel pair to Patroni, with its own real test.
    Until then the present pair code stays in production.
+   **State, 2026-12-07:** not started. Item 4 does not meet the 60 s
+   rule for the loss of the primary centre, and the etcd parts of item 3
+   are still by hand. The move must also make each cluster again with
+   1 MB WAL segments (`pg_resetwal --wal-segsize=1` and new base backups).
 6. The third data centre: one copy, `ANY 1 (the other two)`, and its
    real test.
 7. MariaDB: semi-synchronous replication with the 2-centre rule, and its
