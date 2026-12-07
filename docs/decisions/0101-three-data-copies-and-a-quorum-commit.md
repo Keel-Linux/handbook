@@ -364,9 +364,9 @@ the tie-breaker. The loss of any one of the three leaves a majority.
 | Setting | Value | State |
 | --- | --- | --- |
 | `synchronous_mode` | `quorum` | verified: exists, used in the real test |
-| `synchronous_node_count` | `2` | to verify: with 2 standbys this gives `ANY 2 (a2, b1)`, so each commit waits for `b1` while `b1` is up |
+| `synchronous_node_count` | `2` | verified 2026-12-07 (evidence of work item 1): with 2 standbys Patroni writes `ANY 2 (a2,b1)`, so each commit waits for `b1` while `b1` is up |
 | `synchronous_mode_strict` | `true` | verified in the real test: with no standby, writes stop |
-| tag `failover_priority` | `a2`: 2, `b1`: 1 | the tag is verified in the code of 4.0.7; the effect (prefer `a2` when both have the same position) is to verify |
+| tag `failover_priority` | `a2`: 2, `b1`: 1 | verified 2026-12-07: when `a1` was lost, Patroni promoted `a2` over `b1` at the same position in 7 runs of 7 |
 | tag `nosync` | not set | verified in the code: a `nosync` copy never acknowledges; it is not used here |
 
 Patroni 4.0.7 has no tag that prefers a synchronous standby by site. Read
@@ -401,6 +401,16 @@ both forms. A replica that follows the new primary reads the current WAL
 segment again over the slow link. This is the first work item. Test
 smaller WAL segments (`initdb --wal-segsize=1`) and the settings that
 change the restart point of the stream, then measure again.
+
+**Result, 2026-12-07** (evidence
+`evidence/2026-12-07-first-write-after-a-move-wal-segment-real-test.md`):
+the replica copies up to 2 segments again, once per timeline. With
+16 MB segments the first write came 250.2 s and 418.8 s after the loss
+of the primary node (at 51 % and 91 % of the segment). With 1 MB
+segments it came 26.2 s to 43.6 s after it, at positions from 3 % to
+96 % of the segment; the time to a new primary was 21.4 s to 24.9 s of
+that. No acknowledged write was lost. keel's Patroni path makes each
+new cluster with `initdb --wal-segsize=1`.
 
 ### 6. MariaDB
 
