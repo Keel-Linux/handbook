@@ -544,19 +544,23 @@ as follows.
    replica needs no file, up to 120 s, and the holder drains the rest,
    up to 8 s, after its database takes no write. When a limit passes,
    the move goes on, and one alert says so.
-2. **The old primary sends its files back.** A proven primary's folders
-   send and receive (point 5 said send only). A replica's folders still
-   receive only, so nothing written on a replica reaches the primary.
-   When a node whose last direction was primary joins as the replica,
-   its folders first send and receive, until the primary lacks none of
-   its files; then they receive only. A file only it holds goes to the
-   primary. A file that the primary changed or deleted later replaces
-   its copy. A file that both changed is a conflict: the copy with the
-   newer modification time wins, and syncthing keeps the other as a
-   `.sync-conflict-` file on both nodes. keel says and alerts the number
-   of files sent back and of conflict copies. This closes the gap with
-   no person when the old node returns, as the rejoin of the database
-   keeps a dump.
+2. **The old primary gives back only what the primary lacks.** A
+   proven primary's folders send and receive (point 5 said send only). A
+   replica's folders still receive only, so nothing written on a replica
+   reaches the primary. When a node whose last direction was primary
+   joins as the replica, its folders receive only, its local changes are
+   moved into `.stversions` of their folder and reverted, and then only
+   the files that the primary does not have are copied back, as new
+   files. A file with other content goes beside the primary's file as a
+   conflict copy. An empty file, the same content or a file that the
+   primary deleted is not given back. Only then do the folders send,
+   until the primary has those files. **Nothing that the primary holds
+   is replaced or deleted.** keel says and alerts the counts. This closes
+   the gap with no person when the old node returns, as the rejoin of
+   the database keeps a dump. The first real test showed why syncthing's
+   own conflict rule is not enough: after a disk failure the old
+   primary's last uploads were empty, and the rule (the newer
+   modification time wins) replaced 121 good copies on the new primary.
 3. **The lag of the replica.** keel alerts while a replica's folder
    needs files in 3 database watch runs in a row (60 s to 90 s: the
    bound). On the end of the holder's lease, a replica that is over the
@@ -572,8 +576,8 @@ primary's node or zone goes off or its disk fails, the files that the
 primary acknowledged in the last part of the syncthing lag are not on
 the new primary, while their rows are. With the lag under the bound,
 that is the last seconds of writes (the watcher's 1 s, the scan and the
-transfer over the link). When the old node returns, it sends them back
-(point 2) with no person. When it never returns, or its disk lost them
+transfer over the link). When the old node returns, it gives them
+back (point 2) with no person. When it never returns, or its disk lost them
 (campaign case C7: 15 uploads empty after the restart, keel-nextcloud
 issue 17), they are lost. The database of the same failover loses no
 acknowledged row. A pair that must lose no acknowledged file in any
@@ -583,6 +587,6 @@ separate note moves the data to quorum object storage.
 **Not chosen.** A primary that acknowledges a file only once the replica
 has it: syncthing has no such mode, and the application acknowledges
 before syncthing sees the file. A send-back by a copy outside syncthing
-(rsync over the overlay): a second transport, a second set of
-permissions, and no conflict rule; syncthing's own version vectors give
-the rule that this amendment states.
+(rsync over the overlay): a second transport and a second set of
+permissions. Syncthing's own conflict rule alone (both folders send and
+receive): it can replace a good file with an empty one.
