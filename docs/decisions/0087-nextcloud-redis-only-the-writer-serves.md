@@ -1,7 +1,9 @@
 # 0087: Nextcloud: Redis on each node, only the writer serves, the shared values come from the pair
 
 Date: 2026-11-12
-Status: **proposed** until the image passes the commissioning of 0075.
+Status: **proposed** until the image passes the commissioning of 0075
+and the failure campaign passes with no acknowledged loss. The campaign
+of 2026-12-07 did not pass: see "Failure campaign (2026-12-07)".
 The maintainer decided its choices on 2026-11-12: "(a)" for Redis (one
 Redis on each node, with the gate, sections 3 and 4), and the answers to
 the five questions of the first draft (sections 3 and 7, "Decided
@@ -208,6 +210,12 @@ minutes while no node carried the VIP. With the timer alone the two
 gates were open together for about 70 ms at one promote; with the pass
 at each address event the time with two open gates was zero in both
 directions, and the old holder closed within 0.4 s of losing the VIP.
+The gate runs one pass at a time (a lock), and it looks at the state a
+second time after the flush of Redis, just before it opens: without the
+lock, a slow pass that had seen the VIP opened the site after a later
+pass had closed it, and both gates were open for 1 to 4 s
+(keel-nextcloud#15). On the node that takes writes the gate starts a
+stopped Redis again (keel-nextcloud#16).
 On every other node the route answers 503, `status.php` too. When no
 node carries the VIP, a client gets no answer at the VIP and 503 at each
 node. The background jobs run only while the gate is open. When the
@@ -223,7 +231,11 @@ The manifest declares four secrets with `generate: required` and
 `redis_password`, `redis_session_password`. The first boot of each node
 writes the same `config/keel-pair.config.php` from them: `instanceid`
 (made from the secret), `secret`, `passwordsalt`, the cache settings and
-the Redis account. Nextcloud reads that file after `config.php`, and its
+the Redis account. A site moved from another server keeps its own
+`instanceid`: the optional row `nextcloud_instanceid` of `keel_settings`
+wins over the one made from the secret, in the first boot and in the
+gate (keel-nextcloud#12, image revision 7; tested on a live pair on
+2026-12-07). The value is letters and digits, 1 to 32. Nextcloud reads that file after `config.php`, and its
 values win (first test). Each node keeps its own `config.php`: the
 database host, the trusted domains, the data directory, the log, the
 apps paths and `version`. A replica writes its whole `config.php` in the
@@ -339,8 +351,12 @@ directory has arrived (second test).
 8. A Nextcloud package moved by apt (the method of 0084) instead of a
    tarball in the layer.
 9. The defect of nginx memory under Coraza (section 7): the fix is
-   keel-overlay-coraza 0.1.5 (Keel-Linux/common#83); a release waits for
-   it in the archive.
+   keel-overlay-coraza 0.1.5 (Keel-Linux/common#83), published.
+10. The files of a failover (keel#383), the binary log after a crash
+    (keel#387), the commit of a holder in doubt (keel#377): see "Failure
+    campaign (2026-12-07)".
+11. A commissioned node has no monitor: no monit check runs and no alert
+    is sent until the instance description enables it.
 
 ## Tests before the release
 
@@ -355,10 +371,53 @@ directory has arrived (second test).
    the nginx workers logged (section 7).
 6. A data directory of about 10 GB.
 
+## Failure campaign (2026-12-07)
+
+`evidence/2026-12-07-nextcloud-cloud-advanced-failure-campaign.md`: the
+published image 19.0-6 in cloud advanced, in three zones (two on BR1, one
+on BR2; 250, 180 and 120 ms between them), with 6 WebDAV writers, 13
+cases: upgrade, reboot of each node, database stop, Redis stop and kill,
+planned promote, full disk, disk failure, the loss of each zone, the
+instanceid row, backup and restore.
+
+- **The database holds.** No acknowledged row was lost. The open marks
+  of the gate were never on at the same time on two live nodes after the
+  fix of keel-nextcloud#15.
+- **The files do not.** Syncthing is asynchronous, and a failover can
+  make a replica the primary while it lacks files whose rows it has: 111
+  acknowledged uploads at a reboot of the primary, 32 at a disk failure
+  (keel#383). The old primary keeps them as local changes of its
+  receive-only folder, which are never sent; a person must copy them.
+  This contradicts "a lost session costs no login, and no lock was left"
+  as a reason that one serving node is enough: the sessions are fine, the
+  files are not.
+- **A crash empties recent uploads.** Nextcloud acknowledges a PUT before
+  the data is on the disk: 15 files acknowledged in the last 27 s before
+  a disk failure were empty after the restart.
+- **Recovery with no person failed three times:** a holder in doubt that
+  committed after it lost the VIP (keel#377), a crashed primary whose
+  binary log lost its tail (`sync_binlog = 0`, keel#387), and a stopped
+  Redis (fixed, keel-nextcloud#16).
+- **No monitor on a commissioned node.** With no `monitor` section, the
+  monit checks of keel are not included and no alert is sent.
+
+Before this note can be accepted: a decision on the file loss of a
+failover (keel#383), keel#387 and keel#377 fixed, and the campaign again
+on a new image, on hosts that are not loaded.
+
 ## Questions for the maintainer
 
-None open. The fix of keel-overlay-coraza was approved on 2026-11-12;
-it waits for its merge and publication.
+1. **The file loss at a failover (keel#383).** The database of a pair
+   loses no acknowledged write; the files of the data directory can.
+   Choose: (a) a planned stop holds the VIP until the replica has every
+   file, and an old primary sends back its new files when it joins as the
+   replica (no person needed when the old node returns; an unplanned
+   loss of the primary still loses the last seconds of uploads); (b) (a)
+   and record that limit in 0050 and 0087 for the stable channel; or (c)
+   a file store with a synchronous commit, which 0050 rejected at 250 ms.
+   The least power is (a) with (b).
+
+The fix of keel-overlay-coraza (approved on 2026-11-12) is published.
 
 ## Rejected alternatives
 
