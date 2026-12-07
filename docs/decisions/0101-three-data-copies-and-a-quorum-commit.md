@@ -418,9 +418,19 @@ with the other settings in "The answer for MariaDB".
 
 Until a third data centre exists, each real test simulates 3 zones:
 
-- 2 zones on BR1 and 1 zone on BR2;
-- netem of 250 ms between the zones (on the host side of each veth, as
-  in the evidence of this note);
+- 2 zones on BR1 and 1 zone on BR2. One of the 2 BR1 zones is the
+  simulated third zone;
+- each pair of zones has its own netem profile, as between 3 regions:
+
+| Between | Delay | Loss |
+| --- | --- | --- |
+| BR1 zone and BR2 zone | 250 ms | as in the evidence of this note |
+| simulated third zone and BR1 zone | 180 ms ± 30 ms | 1 % |
+| simulated third zone and BR2 zone | 120 ms ± 20 ms | 0.5 % |
+
+- a profile that differs per destination needs a netem class per
+  destination address on the host side of each veth (a `prio` qdisc with
+  `u32` filters), not one netem qdisc for the whole veth;
 - the loss of a zone is a power-off of all CTs of that zone at the same
   time.
 
