@@ -1,9 +1,12 @@
 # 0101: Three data copies and a quorum commit for a database in cloud advanced mode
 
 Date: 2026-12-06
-Status: **proposed.** Waiting for the decision of the maintainer. The
-real test is in
-`evidence/2026-12-06-three-copies-quorum-commit-real-test.md`.
+Status: **accepted, 2026-12-07.** The maintainer delegated the decisions
+of this note on 2026-12-07. They are in "Decision" below, with their
+reasons. The real test is in
+`evidence/2026-12-06-three-copies-quorum-commit-real-test.md` (handbook
+pull request 235). The sections from "The rule that makes 3 copies safe"
+to "What the third place needs" are the study that led to the decision.
 
 ## What was asked
 
@@ -269,9 +272,8 @@ copies are out, writes stop until one returns.
   show that the primary never commits alone. The election is the rule
   above, with the GTID position in place of the LSN. The detach is a stop
   of the I/O thread of the replica.
-- **Proposed:** semi-synchronous replication with keel's election, with
-  its own real test. It keeps one model, and the latency of the nearest
-  copy. Galera only if several writers are needed.
+- **Decided (point 6 below):** semi-synchronous replication with the
+  2-centre rule, after PostgreSQL. Galera is not chosen.
 
 ## What the third place needs
 
@@ -296,44 +298,163 @@ it, and an etcd member.
 - **Independence:** power, uplink and provider different from BR1 and BR2.
 - **A VM, not a CT**, if keel arms a kernel watchdog there.
 
-## Proposed decision
+## Decision (accepted 2026-12-07)
 
-1. **3 data copies with `ANY 1` are the target for `cloud_advanced`
-   databases.** No copy ever commits alone in this mode.
-2. **Form A for PostgreSQL**, with the rule of this note. The safety, the
-   latency and the time to a new primary measured the same as form B. keel
-   keeps one model for PostgreSQL and MariaDB, and its VIP and service
-   checks stay as they are. Much of the complexity of keel's pair code
-   exists only because of 2 copies. It goes away with 3: no fallback, no
-   statement, no take-back. The cost: keel must write and test the
-   election for N members. The prototype shows that this work finds
-   defects, 6 in one evening. Patroni has this part already. Form B stays
-   the fallback if the keel work takes too long.
-3. **Before the keel work:** a test with 1 MB WAL segments and a test on
-   the real third site.
-4. **MariaDB:** semi-synchronous replication with 3 copies and keel's
-   election, after PostgreSQL, with its own real test.
+### 1. Two data centres now, three later
+
+Production has two data centres today, BR1 and BR2. A third data centre
+is in construction. keel designs for 2 data centres now and for 3 data
+centres when the third exists. The real test of this note used 3 sites;
+the 2-centre layout below is not tested yet.
+
+### 2. PostgreSQL: Patroni, with keel as the declarer
+
+Patroni (form B) does the election and the quorum commit of PostgreSQL.
+keel writes the configuration of Patroni from the spec, installs
+`patroni` and `python3-etcd`, and holds the VIP through the
+`on_role_change` callback.
+
+Reasons:
+
+- The real test measured the same safety for both forms: 0
+  acknowledged writes lost in every case, and no commit alone. The
+  latency and the time to a new primary were the same too.
+- Form B needs far less election code in keel. The prototype of form A
+  needed 6 fixes in one evening, with 2 moves that nobody asked for and
+  1 run with no move. Patroni needed 2 configuration fixes.
+
+The present keel pair code stays in production until the Patroni path
+passes the same real tests as the evidence of this note. The move of the
+current pairs to Patroni is a work item.
+
+### 3. The layout with 2 data centres
+
+3 data copies alone are not enough with 2 data centres. If the primary
+centre holds 2 copies and 2 etcd voters, the loss of that centre leaves
+no majority, and no copy can move.
+
+**A tie-breaker is required.** It is a small machine outside BR1 and
+BR2, with a different provider and different power. A rented VPS is
+enough: 2 vCPU, 2 GB RAM, an SSD, IPv4 and IPv6. It holds:
+
+- one etcd voter;
+- the outside observer of 0045 section 11;
+- one DNS server of 0045.
+
+It holds no data copy. The etcd voters are: one in BR1, one in BR2, and
+the tie-breaker. The loss of any one of the three leaves a majority.
+
+**The data copies:** 2 in the primary centre (`a1`, the primary, and
+`a2`) and 1 in the other centre (`b1`).
+
+**The commit rule in 2-centre mode:**
+
+- A write is acknowledged only when the copy in the other centre has it.
+  Then the loss of either whole centre loses no acknowledged write.
+- When the other centre is down, the commit falls back to the second
+  copy in the same centre. No copy commits alone, so a single failure
+  still loses no acknowledged write.
+- The loss of the other centre and then of the primary centre is a
+  double failure. It is a named limit: writes acknowledged during the
+  fallback are only in the primary centre. keel sends an alert when the
+  fallback starts and while it lasts.
+
+**The settings of Patroni 4.0.7 for this rule:**
+
+| Setting | Value | State |
+| --- | --- | --- |
+| `synchronous_mode` | `quorum` | verified: exists, used in the real test |
+| `synchronous_node_count` | `2` | to verify: with 2 standbys this gives `ANY 2 (a2, b1)`, so each commit waits for `b1` while `b1` is up |
+| `synchronous_mode_strict` | `true` | verified in the real test: with no standby, writes stop |
+| tag `failover_priority` | `a2`: 2, `b1`: 1 | the tag is verified in the code of 4.0.7; the effect (prefer `a2` when both have the same position) is to verify |
+| tag `nosync` | not set | verified in the code: a `nosync` copy never acknowledges; it is not used here |
+
+Patroni 4.0.7 has no tag that prefers a synchronous standby by site. Read
+in its code: it sorts the candidates by synchronous state and position.
+So the rule "the other centre must have each write" comes from waiting
+for both standbys, not from a preference. The commit latency is then the
+round trip to the other centre, which the rule requires anyway.
+
+To verify by a real test, with 2 centres and the tie-breaker:
+
+1. When `b1` is down, Patroni lowers the line to `ANY 1 (a2)`, writes
+   continue, and keel sends the alert.
+2. When `b1` returns, Patroni adds it to the line only after it caught
+   up.
+3. When the whole primary centre is lost, `b1` and the tie-breaker make
+   the etcd majority. `b1` takes the primary role by itself, with every
+   acknowledged write.
+4. When the primary node alone is lost, `a2` or `b1` takes the role, and
+   no acknowledged write is lost.
+5. A partition of each centre, and the loss of the tie-breaker.
+
+### 4. When the third data centre exists
+
+One data copy goes to the third centre, and the etcd voter of the
+tie-breaker moves there or stays as a fourth site. The commit line is
+`ANY 1 (the other two)`, as measured in the evidence of this note.
+
+### 5. The first write after a move: fix before production
+
+The first write after a move came 49 s to 213 s after the failure, in
+both forms. A replica that follows the new primary reads the current WAL
+segment again over the slow link. This is the first work item. Test
+smaller WAL segments (`initdb --wal-segsize=1`) and the settings that
+change the restart point of the stream, then measure again.
+
+### 6. MariaDB
+
+MariaDB uses semi-synchronous replication with the same 2-centre rule,
+after PostgreSQL. Galera is not chosen: each commit waits for the whole group. A rejoin
+after a cut can be a full copy over the slow link.
+
+A MariaDB primary waits for any one semi-synchronous replica, and it has
+no setting to name which one. So the rule needs keel: `a2` has
+`rpl_semi_sync_slave_enabled = OFF` while `b1` is up, and keel turns it
+on when `b1` is down, with the alert. This is to verify by a real test,
+with the other settings in "The answer for MariaDB".
+
+### Work list, in order
+
+1. The first write after a move: test smaller WAL segments and the
+   stream settings at the netem profile of the evidence. The target is a
+   time close to the time to a new primary.
+2. The tie-breaker: rent the VPS, put the etcd voter, the observer and
+   the DNS server on it, and test the loss of each site.
+3. The Patroni path in keel: the declared configuration, the packages,
+   the VIP callback and the alert of the fallback. The service checks of
+   0045 section 11 use the API of Patroni.
+4. The real test of the 2-centre layout (the 5 cases of point 3), and the
+   same cases as the evidence of this note.
+5. The move of a current keel pair to Patroni, with its own real test.
+   Until then the present pair code stays in production.
+6. The third data centre: one copy, `ANY 1 (the other two)`, and its
+   real test.
+7. MariaDB: semi-synchronous replication with the 2-centre rule, and its
+   real test.
 
 ## What this amends
 
-- **0054**: in 3-copy mode, the line is `ANY 1 (the other two)`. The
-  fallback of 2026-11-06 and the statement of 2026-12-06 apply only to a
-  pair of 2 copies.
-- **0057**: the witness becomes a data copy, or a data copy takes its
-  place in etcd.
-- **0045, section 11**: limit 2 applies only to a double failure.
-- **0031**: the synchronous commit of the pair becomes a quorum commit in
-  3-copy mode.
+- **0054**: with Patroni, the commit line comes from Patroni. In
+  2-centre mode it waits for the copy in the other centre (point 3). In
+  3-centre mode it is `ANY 1 (the other two)`. The fallback of 2026-11-06
+  and the statement of 2026-12-06 stay only for the present keel pair
+  code, until the move of point 2.
+- **0057**: in 2-centre mode the etcd witness becomes the tie-breaker of
+  point 3, outside BR1 and BR2, with the observer and one DNS server. In
+  3-centre mode a data copy in the third centre holds the third etcd
+  voter.
+- **0045, section 11**: limit 2 applies only to a double failure. The
+  service checks call the API of Patroni for a move of PostgreSQL.
+- **0031**: the synchronous commit of a PostgreSQL pair becomes the
+  commit rule of point 3, then a quorum commit in 3-centre mode.
 
-## Questions for the maintainer
+## The questions of the proposal, answered
 
-1. Which form? (a) Form A, keel's own election for 3 copies. (b) Form
-   B, Patroni for PostgreSQL. (c) Test more first: 1 MB segments and the
-   real third site.
-2. What does the third place hold? (a) A data copy that takes the
-   primary role only when it alone holds the newest writes, then hands
-   the role back. (b) A full node that can serve the application.
-3. Where is the third place? (a) Near BR1. (b) Near BR2. (c) At the same
-   distance from both.
-4. MariaDB? (a) Semi-synchronous replication with 3 copies and keel's
-   election, after PostgreSQL. (b) Galera. (c) Later.
+The proposal of 2026-12-06 asked 4 questions. The answers of 2026-12-07:
+
+- Question 1: form B, Patroni.
+- Questions 2 and 3: a 2-centre layout now, with a tie-breaker. A data
+  copy in the third centre later.
+- Question 4: MariaDB with semi-synchronous replication after
+  PostgreSQL, not Galera.
