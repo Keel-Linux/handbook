@@ -184,6 +184,29 @@ of the node, with no Nextcloud and no database.
 - The time and the load average of both VMs are in the log of the cases
   at each step.
 
+## Standalone: keel-nextcloud issues 17 and 19
+
+The same day, on a standalone Keel Nextcloud (CT 9540, image 19.0-6,
+`keel-commission --pass lxc-preseed`: PASS), BR1 test VM, no netem.
+Standalone keeps the data directory (0103 section 4). 3 WebDAV writers
+for 90 s; at +30 s the root file system was shut down with
+`EXT4_IOC_SHUTDOWN` (the log flushed); at +100 s `pct stop` and `pct
+start`; then each acknowledged file was read in the data directory.
+
+| Run | Files of the layer | Acknowledged | Empty after the restart | Missing | PUT p50 |
+| --- | --- | --- | --- | --- | --- |
+| SA1 | keel-nextcloud PR 21 (`d4f122b`), no `keel_durable` | 69 | 69 | 0 | 0.76 s |
+| SA2 | PR 21 and the app `keel_durable` of PR 22 (`4c1e856`), enabled | 69 | 0 | 0 | 0.73 s |
+
+- Issue 17: without the app every upload of the last 30 s was empty
+  after the restart. With the app (an `fsync()` of the file and its
+  directory before the answer) none was, at no measured cost.
+- Issue 19: after the shutdown the node answered 500 for about 30 s,
+  then 503 until it stopped (the lease of the gate ran out), in both
+  runs. Before the fix it answered 500 until it stopped (C7 of the
+  campaign).
+- CT 9540 was destroyed at the end.
+
 ## Not tested here
 
 - Large files (multipart uploads), a real desktop or mobile client, a
