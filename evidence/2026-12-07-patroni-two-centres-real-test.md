@@ -232,6 +232,14 @@ outside it; the gRPC listener does not answer `/v3/` over HTTP.
 
 ## The decision
 
+**Superseded the same day** (0101, point 3, "Amendment 2026-12-07"): a
+whole-centre loss must move with no wait. keel pull request 376 now
+writes `synchronous_mode: true` with no strict mode in 2-centre mode, and
+the survivor commits with what is left, with an alert. The runs above
+used the strict mode. The cases of the centre loss and the centre cut
+must run again with the new setting. The text below is the decision as
+it was before the amendment.
+
 - keel keeps `synchronous_mode_strict` in the 2-centre layout. After the
   loss of the primary centre, `b1` takes the role with every
   acknowledged write, and writes wait until a copy of the primary centre

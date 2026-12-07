@@ -402,6 +402,36 @@ strict mode: no copy commits alone. The third data centre (point 4)
 removes this wait. Until then it is a named limit of the 2-centre
 layout, beside the double failure above.
 
+**Amendment 2026-12-07 (decided by the orchestrator, delegated by the
+maintainer): a whole-centre loss moves with no wait.** The wait above is
+not accepted. In 2-centre mode keel writes `synchronous_mode: true`,
+`synchronous_node_count: 2`, and no `synchronous_mode_strict`:
+
+- while both other copies are up, each commit waits for both, so every
+  acknowledged write is on all 3 copies;
+- when copies are out, the leader waits for the copies that are left.
+  When none is left, it commits alone, and keel sends the alert
+  "commits in one centre only" when this starts, each hour while it
+  lasts, and when it ends;
+- after the loss of the primary centre, `b1` takes the leader key with
+  the etcd majority (its own voter and the tie-breaker) and commits
+  with no other copy. An old primary that does not hold the leader key
+  demotes itself, so two primaries cannot acknowledge writes.
+
+Named limits of this amendment, in 2-centre mode:
+
+1. A copy that commits alone holds the only copy of those writes. A
+   second failure of that copy before another copy returns loses them.
+   This is the case after a whole-centre loss (the survivor), and also
+   when both standbys are down at once (the primary commits alone).
+2. The rule "no copy commits alone" (above, and point 2 of "The rule
+   that makes 3 copies safe") holds in 3-centre mode only. With 3
+   centres a centre loss leaves 2 copies, and keel keeps the strict
+   quorum `ANY 1 (the other two)`.
+
+The real test of this amendment (centre loss and centre cut, 0
+acknowledged writes lost and the first write within 60 s) is to do.
+
 ### 4. When the third data centre exists
 
 One data copy goes to the third centre, and the etcd voter of the
