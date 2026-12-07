@@ -414,6 +414,21 @@ no setting to name which one. So the rule needs keel: `a2` has
 on when `b1` is down, with the alert. This is to verify by a real test,
 with the other settings in "The answer for MariaDB".
 
+### 7. Real tests until the third data centre exists
+
+Until a third data centre exists, each real test simulates 3 zones:
+
+- 2 zones on BR1 and 1 zone on BR2;
+- netem of 250 ms between the zones (on the host side of each veth, as
+  in the evidence of this note);
+- the loss of a zone is a power-off of all CTs of that zone at the same
+  time.
+
+The Patroni path (point 2), the 2-centre layout (point 3) and the fix of
+the first write (point 5) are tested in this way. The simulated zones do
+not replace the tie-breaker in production: production still needs the
+independent tie-breaker of point 3, outside BR1 and BR2.
+
 ### Work list, in order
 
 1. The first write after a move: test smaller WAL segments and the
