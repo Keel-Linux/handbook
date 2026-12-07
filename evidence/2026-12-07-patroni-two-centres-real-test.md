@@ -43,7 +43,7 @@ reported apart.
 | Zone B cut off | 0 of 781 | no move needed | writes went on after a gap of 16.7 s | yes |
 | Zone C cut off | 0 of 226 | no move needed | writes went on: longest gap 2.1 s | yes |
 | Agent of `a1` frozen, run 1 (no VIP writer) | 0 of 577 | yes, `a2` at 25.0 s | 120.2 s: the client stayed on `a1` | no |
-| Agent of `a1` frozen, run 2 (keel 0.23.129) | 0 of 521 | yes, `a2` at 29.8 s | 37.9 s through the VIP | yes, through the VIP |
+| Agent of `a1` frozen, run 2 (keel 0.23.129) | 0 of 521 | yes, `a2` at 29.8 s | 37.9 s through the VIP, with keel's role loop every 5 s (see below) | yes in the test; not shown for the shipped units |
 | Zone A cut off | 0 of 296 | yes, `b1` at 28.1 s | 518.2 s: after the heal and a `pg_rewind` | no |
 | Zone A lost (`a1` and `a2`), run 1 | 0 of 1344 | yes, `b1` at 23.6 s | 244.4 s: after a copy of zone A came back | no |
 | Zone A lost, run 2 | 0 of 1040 | yes, `b1` at 36.9 s | 233.3 s: 85 s after zone A was powered on | no |
@@ -60,7 +60,7 @@ gap between two acknowledged writes while the failure lasted.
   value was on all 3 copies at the end of each case.
 - **The pair moved by itself each time the primary was lost, cut off or
   frozen.** `a2` took the role when `a1` alone failed (`failover_priority`
-  2), and `b1` took it when zone A was lost or cut off. `b1` had every
+  2), and `b1` took it when zone A was lost or cut off. 14 runs, 0 lost. `b1` had every
   acknowledged write, because each commit waited for it (`ANY 2
   (a2,b1)`).
 - **A single failure outside the primary centre does not stop writes.**
@@ -97,7 +97,16 @@ keel 0.23.129 (pull request 376) fixes this: when this copy's Patroni
 does not answer and another copy names a different leader, the VIP
 leaves this node. Run 2, with a second writer that uses only the VIP:
 the VIP was on `a2` alone at 90 s, and the VIP writer's first write on
-`a2` came at 37.9 s. The writer with the 3 addresses again stayed on
+`a2` came at 37.9 s.
+
+These VIP times come from keel's role loop run every 5 s on each copy.
+keel ships it differently: `keel-patroni-role.path` runs it at once,
+but only on the copy whose role changed, and keel-database-watch.timer
+runs it every 30 s. So the route of the VIP on the other copies and the
+release on a frozen copy can come up to about 30 s later than in this
+test. "Within 60 s through the VIP" is not shown for the shipped units.
+Only the copies route the VIP: a node that is not a copy cannot use it
+(keel issue 391). The writer with the 3 addresses again stayed on
 `a1` (119.4 s): a client that does not use the VIP is not protected.
 
 ### The points of 0101 that were "to verify"
@@ -105,7 +114,9 @@ the VIP was on `a2` alone at 90 s, and the VIP writer's first write on
 1. **`b1` down: the line goes to `ANY 1 (a2)`, writes go on, keel
    alerts.** Verified. Zone B lost, run 2: the line changed at T0 + 2.5 s.
    keel's watch sent "commits wait for one centre only" once, and
-   "commits wait for the other centre again" once after the return.
+   "commits wait for the other centre again" once after the return. The
+   alert went to a file through a stand-in of keel's alert function, not
+   through `keel.monitor.alerting` and ntfy.
 2. **`b1` back: Patroni adds it only after it caught up.** Verified. `b1`
    started to stream at T0 + 150.3 s, and Patroni wrote `ANY 2 (a2,b1)`
    at T0 + 154.3 s.
@@ -143,8 +154,16 @@ case was not run.
   user `keel-patroni-main` with a role on `/keel-patroni/main/` only;
   Patroni's client certificate with no CN. keel does not make these yet.
 - **Not run:** `keel apply` from a .deb, the path unit
-  `keel-patroni-role.path`, keel's rendering of etcd's file, and the
-  watchdog (the copies were CTs, where keel writes `watchdog.mode: off`).
+  `keel-patroni-role.path`, keel's rendering of etcd's file, the alert
+  through `keel.monitor.alerting`, keel's firewall (0097: ports 8008,
+  5432 and 2378 between the copies; a blocked 8008 stops the election
+  with no alert), and the watchdog (the copies were CTs, where keel
+  writes `watchdog.mode: off`). `database.server.dump` is refused by the
+  validation without `appliance.vip`, so a Patroni database has no
+  dump on the standby yet.
+- **Open:** Patroni's REST API has no allowlist and no authentication,
+  so a mesh peer can change its configuration. keel issue 391 lists
+  this and the other open parts.
 
 ## Defects found and fixed in pull request 376 during the test
 

@@ -478,13 +478,15 @@ independent tie-breaker of point 3, outside BR1 and BR2.
    file from the spec, the VIP through the callback and keel's role
    loop, the fallback alert, etcd's gateway on its own listener. Still
    by hand: the etcd user and role of Patroni, its client certificate
-   without a CN, and the voter set (one voter per centre). The service
-   checks of 0045 section 11 do not call Patroni's API yet.
+   without a CN, and the voter set (one voter per centre). Open: an
+   allowlist for Patroni's REST API, keel's firewall for its ports, and
+   the service checks of 0045 section 11 through Patroni's API (keel
+   issue 391).
 4. The real test of the 2-centre layout (the 5 cases of point 3), and the
    same cases as the evidence of this note.
    **State, 2026-12-07:** done in the simulated zones (evidence
    `evidence/2026-12-07-patroni-two-centres-real-test.md`): 0
-   acknowledged writes lost in 13 runs, a move by itself in each case
+   acknowledged writes lost in 14 runs, a move by itself in each case
    that needs one, and the first write within 60 s except after the loss
    or the cut of the primary centre (point 3, "Result").
 5. The move of a current keel pair to Patroni, with its own real test.
