@@ -353,10 +353,11 @@ directory has arrived (second test).
 9. The defect of nginx memory under Coraza (section 7): the fix is
    keel-overlay-coraza 0.1.5 (Keel-Linux/common#83), published.
 10. The files of a failover (keel#383), the binary log after a crash
-    (keel#387), the commit of a holder in doubt (keel#377): see "Failure
-    campaign (2026-12-07)".
+    (keel#387), the commit of an old holder (keel#386, #377), empty recent
+    uploads after a crash (keel-nextcloud#17), the backup of the data
+    directory (keel-nextcloud#18): see "Failure campaign (2026-12-07)".
 11. A commissioned node has no monitor: no monit check runs and no alert
-    is sent until the instance description enables it.
+    is sent until the instance description enables it (keel#389).
 
 ## Tests before the release
 
@@ -380,9 +381,10 @@ cases: upgrade, reboot of each node, database stop, Redis stop and kill,
 planned promote, full disk, disk failure, the loss of each zone, the
 instanceid row, backup and restore.
 
-- **The database holds.** No acknowledged row was lost. The open marks
-  of the gate were never on at the same time on two live nodes after the
-  fix of keel-nextcloud#15.
+- **The database holds.** No acknowledged row was lost, and at the end
+  all 139 tables had the same checksum on both nodes. In the failovers
+  that the watchers saw, the VIP and the open marks were never on two
+  nodes that could take writes.
 - **The files do not.** Syncthing is asynchronous, and a failover can
   make a replica the primary while it lacks files whose rows it has: 111
   acknowledged uploads at a reboot of the primary, 32 at a disk failure
@@ -393,17 +395,21 @@ instanceid row, backup and restore.
   files are not.
 - **A crash empties recent uploads.** Nextcloud acknowledges a PUT before
   the data is on the disk: 15 files acknowledged in the last 27 s before
-  a disk failure were empty after the restart.
+  a disk failure were empty after the restart (keel-nextcloud#17).
+- **No backup of the data directory** (keel-nextcloud#18). A dump of the
+  replica and a copy of its data directory restored into a new node by
+  the move guide.
 - **Recovery with no person failed three times:** a holder in doubt that
-  committed after it lost the VIP (keel#377), a crashed primary whose
+  committed after it lost the VIP (keel#386, #377), a crashed primary whose
   binary log lost its tail (`sync_binlog = 0`, keel#387), and a stopped
   Redis (fixed, keel-nextcloud#16).
 - **No monitor on a commissioned node.** With no `monitor` section, the
-  monit checks of keel are not included and no alert is sent.
+  monit checks of keel are not included and no alert is sent (keel#389).
 
 Before this note can be accepted: a decision on the file loss of a
-failover (keel#383), keel#387 and keel#377 fixed, and the campaign again
-on a new image, on hosts that are not loaded.
+failover (keel#383) and on keel-nextcloud#17 and #18, keel#387 and the
+doubt cases (keel#377, #386) fixed, and the campaign again on a new
+image, on hosts that are not loaded.
 
 ## Questions for the maintainer
 

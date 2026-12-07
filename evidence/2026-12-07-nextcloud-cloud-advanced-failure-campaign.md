@@ -11,9 +11,12 @@ No secret is in this file. Output is trimmed. The test data is random.
 
 **Not ready for the stable channel. 0087 stays proposed.**
 
-The database part holds: no acknowledged row was lost in any case, and
-the two open marks of the gate were never on at the same time on two
-live nodes. The file part does not hold: the files of the data directory
+The database part holds: no acknowledged row was lost in any case, and at
+the end all 139 tables of the `nextcloud` schema had the same `CHECKSUM
+TABLE` on both nodes. In the failovers that the watchers saw (FLAP, C5)
+the VIP was never on two nodes, and the open marks never on two nodes
+that could take writes. In C7 both marks were on from 07:29:36 to
+07:32:27, but the old primary had a dead disk and answered 500. The file part does not hold: the files of the data directory
 go by Syncthing, which is asynchronous, so a failover can make a replica
 the primary while it lacks files whose rows it has. In case C2, 111
 acknowledged uploads had their row and no file on the new primary. In
@@ -23,22 +26,23 @@ old primary after its restart. A person must copy files to close such a
 gap (keel issue 383).
 
 Three defects of keel-nextcloud were found, fixed test first and merged
-(keel-nextcloud pull request 14, merge `ee4438f`). Three defects of keel
-were filed (keel issues 383, 387, and the doubt case that keel pull
-request 380 fixes). Keel issue 362 is fixed (keel pull request 373).
+(keel-nextcloud pull request 14, merge `ee4438f`). Two defects of keel
+were filed (keel issues 383 and 387), one more was added to keel issue
+386, and the other findings were filed (keel-nextcloud 17, 18, 19, keel
+389, common 88). Keel issue 362 is fixed (keel pull request 373).
 
 | Case | What was done | What the user saw | Recovery with no person | Acknowledged loss |
 | --- | --- | --- | --- | --- |
 | U1 | upgrade of the published image 19.0-6: keel 0.23.118 to the fix of keel#362, and the files of keel-nextcloud PR 14, on the witness, then B, then A | no change at B (the holder); A answered 503 (replica) | yes | 0 of 129 |
 | C1 | `pct reboot` of the replica A | no effect on writes; longest gap 13.1 s (one PUT takes about 6 s) | yes, replicating again at +3 min | 0 |
-| C2 | `pct reboot` of the primary B | 503 and timeouts from 06:46 to 06:50:21 (about 4 min), then A served | yes for the database | **111 acknowledged files missing on A while A served** (keel#383) |
+| C2 | `pct reboot` of the primary B, 64 s after A came back from C1 | no acknowledged write from 06:46:19 (before the reboot, while A caught up) to 06:50:21, then A served | yes for the database | **111 acknowledged files missing on A while A served** (keel#383) |
 | FLAP | unplanned: A lost its lease under the CPU load at 06:51:51, B took the VIP back | longest gap 63.5 s | **no**: A held 1 unacknowledged transaction (06:52:48) and stayed read only; a person reseeded it | 0 (all 229 files on B) |
 | C3 | `systemctl stop mariadb` on the primary B | closed 07:07:03, open 07:07:18 (15 s) | yes, keel started MariaDB again | 0 |
 | C4 | `systemctl stop redis-server` on the primary B | login 500, PROPFIND 503, for 3 min 46 s | **no** (fixed: keel-nextcloud#16) | 0 |
 | C4b | `systemctl kill -s KILL redis-server` | Redis back in 1.2 s | yes (systemd) | 0 |
 | C4c | C4 again with the fix | Redis back in 1.3 s, started by the gate | yes | 0 |
 | C5 | planned `keel database promote` on A | no acknowledged write for 52.6 s | yes | 0 |
-| C6 | full disk on the primary A (`fallocate`), 3 min | PUT timed out at the client (30 s); no failover | yes, 80 s after the space was free | 0 |
+| C6 | full disk on the primary A (`fallocate`), 3 min | PUT timed out at the client (30 s); no failover | after a person freed the space, writes again 80 s later | 0 |
 | C7 | disk failure of the primary A (`EXT4_IOC_SHUTDOWN`, log flushed) | A answered 500; B open at +109 s | **no**: after the restart A stopped on a duplicate key (keel#387); a person skipped 45 events | **32 acknowledged files missing on B; 15 of them 0 bytes on A** |
 | C8 | site loss of the witness zone (`pct stop`), 3 min | no effect; longest gap 15.9 s | yes | 0 |
 | C9 | site loss of the replica zone A, 2 min 45 s | no effect; longest gap 10.6 s | yes, A rejoined by itself | 0 |
@@ -60,7 +64,8 @@ kc9423 (restored):   files 2326, rows 2320, no-file 0, other-content 15, no-row 
 The "other-content 15" are the files of C7 that are empty. The 0 missing
 files at the end are a matter of order: in C11 the old primary of C7 (A)
 became the primary again and sent its files. Had B stayed the primary,
-17 files would be missing on it.
+all 32 files would be missing on it: 17 could be copied by hand from A,
+and 15 are lost (empty on A).
 
 ## Defects
 
@@ -72,21 +77,21 @@ became the primary again and sent its files. Had B stayed the primary,
 | `instance.fqdn` is lost at each start of a Proxmox container with no DNS domain | keel#362 | Fixed: the entry goes before the Proxmox block. Witness: 3 reboots, `hostname -f` the fqdn and `keel diff` exit 0 each time. keel PR 373, 0.23.132 |
 | A failover can make a replica the primary while it lacks acknowledged files | keel#383 | Open: design question for 0050 and 0087 |
 | A MariaDB primary that crashes loses the tail of its binary log (`sync_binlog = 0`): its rejoin stops on a duplicate key, and an unacknowledged tail can diverge silently | keel#387 | Open |
-| A holder in doubt kept `read_only = 0` for 2 min 23 s after it lost the VIP (06:52:00 to 06:54:23) and committed a transaction at 06:52:48 | keel#377 | In keel PR 380 (another session) |
+| An old holder kept `read_only = 0` for 2 min 23 s after it lost the VIP (06:52:00 to 06:54:23) and committed a transaction at 06:52:48 | keel#386 (comment), the family of keel#377 and #384 | Open; keel PR 380 (another session) works on it |
+| An upload acknowledged in the last seconds before a crash is empty after the restart | keel-nextcloud#17 | Open: to decide |
+| No backup of the data directory | keel-nextcloud#18 | Open: to decide |
+| A node with a dead disk keeps its open mark and answers 500 | keel-nextcloud#19 | Open, low |
+| A node made by keel-init in a cloud mode has no monitor | keel#389 | Open: to decide |
+| `crowdsec.service` stays failed after a start timeout | common#88 | Open |
 
-Findings that are not defects of this repository:
+Other findings:
 
 - The commissioned nodes have no `monitor` section, so the monit file of
-  keel is written but not included: no monit check runs on them. With no
-  alert address, nothing restarts a stopped service (C4) and no alert
-  is sent ("no alert sent (/etc/keel/monitor.json: secret file not
-  found)" for the semi-synchronous fallback, the file replication and the
-  divergence).
-- Nextcloud acknowledges an upload before its data is on the disk. A
-  crash of the primary in the next seconds leaves an empty file (C7: the
-  15 files acknowledged in the last 27 s before the shutdown).
-- `crowdsec.service` failed after a boot on the loaded VM (start-pre
-  timeout) and is not started again (C1).
+  keel is written but not included (`derived.monit: ... not included`):
+  no monit check runs on them, nothing restarts a stopped service (C4),
+  and no alert is sent ("no alert sent (/etc/keel/monitor.json: secret
+  file not found)" for the semi-synchronous fallback, the file
+  replication and the divergence). keel#389.
 - A full disk does not move the VIP (C6), as for the MariaDB pair of
   2026-11-01 (finding 6 there).
 - The gate opened at 07:07:18 while keel set `read_only` OFF only at
@@ -126,6 +131,8 @@ Findings that are not defects of this repository:
 
   With no netem the RTT was 5 ms between BR1 and BR2.
 - "Site loss" is `pct stop` of every CT of one zone (one CT per zone).
+  The host keeps its page cache, so a `pct stop` loses no data that was
+  written but not yet on the disk. Only C7 tested that.
 - **Load.** Other sessions used the same VMs. The BR1 test VM had a load
   average of 40 to 74 on 8 CPUs for all of the campaign (other trios, two
   VMs, compiles); BR2 13 to 26 on 4 CPUs. etcd logged "apply request took
@@ -175,9 +182,11 @@ and no file. On B all were there.
 (the load), B claimed at 06:52:02, A deleted the VIP at 06:52:00.94 and B
 added it at 06:52:02.86: no overlap. A committed an `UPDATE` of
 `oc_files_versions` at 06:52:48, 48 s after it lost the VIP, with
-`read_only` still 0 (set ON at 06:54:23). No client got an answer for it.
-keel found the errant GTID and kept A read only. `keel spec apply
---system-only --destroy-local-database` reseeded A.
+`read_only` still 0 (set ON at 06:54:23). The row it touched (version 410
+of file 447) has, on B, the id of `r-b1-496.bin`, which B acknowledged at
+06:52:32. keel found the errant GTID and kept A read only. `keel spec
+apply --system-only --destroy-local-database` reseeded A from B, so the
+row of A was discarded; `r-b1-496.bin` is whole on all nodes at the end.
 
 **C4.** No Redis password was found in `nextcloud.log`, in the journal or
 in the nginx logs during the outage (the password of the session user
