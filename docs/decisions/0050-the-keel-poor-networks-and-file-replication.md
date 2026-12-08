@@ -519,7 +519,7 @@ docs/manifest-v1.md shows one folder per directory and no `exclude`: rule
 ## Amendment 2026-12-07: the files of a failover, and the limit that stays
 
 Decided by the coordinator under the maintainer's delegation (keel#383).
-Carried out in keel 0.23.136 (keel pull request 398).
+Carried out in keel 0.23.159 (keel pull request 398).
 
 **What was found.** The database of a pair is semi-synchronous: an
 acknowledged row is on both nodes. Syncthing is asynchronous. A failover
@@ -549,7 +549,9 @@ as follows.
    replica's folders still receive only, so nothing written on a replica
    reaches the primary. When a node whose last direction was primary
    joins as the replica, its folders receive only, its local changes are
-   moved into `.stversions` of their folder and reverted, and then only
+   moved into `.stversions` of their folder and reverted (a directory
+   that keel makes there takes the owner of the folder, so syncthing can
+   still keep a file that the primary deletes), and then only
    the files that the primary does not have are copied back, as new
    files. A file with other content goes beside the primary's file as a
    conflict copy. An empty file, the same content or a file that the
