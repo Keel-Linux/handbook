@@ -542,6 +542,13 @@ independent tie-breaker of point 3, outside BR1 and BR2.
    or the cut of the primary centre (point 3, "Result").
 5. The move of a current keel pair to Patroni, with its own real test.
    Until then the present pair code stays in production.
+   **State, 2026-12-08 (later):** rehearsed by hand (evidence
+   `evidence/2026-12-08-patroni-move-of-a-keel-pair.md`): a keel pair
+   moved with a dump into a new Patroni cluster (1 MB WAL segments),
+   the old etcd voters kept, and the pair's VIP as Patroni's VIP. Writes
+   stopped for 56.8 s, and 0 acknowledged writes were lost. Still to
+   do: a keel command for the move, the change of local clients to the
+   VIP, and keel issues 405, 406, 411 and 412.
    **State, 2026-12-08:** not started. Item 4 now passes; the move is
    the next work, after keel pull request 404 is merged.
    **State, 2026-12-07:** not started. Item 4 does not meet the 60 s
