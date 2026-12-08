@@ -440,6 +440,31 @@ first write at 39.7 s. 0 acknowledged writes were lost in 11 cases. With
 `b1` out and then the primary centre lost, `b1` started alone and
 refused the role, as point 3 requires.
 
+**Amendment 2026-12-08 (keel issue 410): the copy that is no etcd voter
+has a local gateway.** `a1` is a data copy and no voter, so it has no
+etcd gateway of its own. Patroni 4.0.7 reads etcd's version from its
+first host only when it starts, and exits when that host does not
+answer; after a failure it stays on the host it moved to, also in the
+other centre. With `a2` down, Patroni on `a1` restarted 8 times in 90 s.
+
+On such a copy, when haproxy is installed, keel starts
+`keel-patroni-gateway.service`: a TCP proxy on `[::1]:23780`, which is
+Patroni's only etcd host. It sends the TLS stream unchanged to the
+gateway of the voter of its centre, and to the other gateways as
+backups, one at a time. It checks each gateway's `/health` with
+Patroni's client certificate each second, and moves the open streams
+back when the voter of its centre is healthy again. keel restarts a
+replica's Patroni once when its etcd hosts change, as a reload does not
+apply them; a leader's Patroni gets them at its next start. Without
+haproxy keel keeps the old hosts and says so.
+
+Result (evidence
+`evidence/2026-12-08-patroni-local-gateway-of-the-non-voter.md`, keel
+0.23.164 from its .deb): with `a2` down, 0 restarts; when `a1` leads and
+etcd on `a2` is frozen, `a1` keeps the leader key with a loop gap of
+6 s. Named limit: a proxy that does not run takes etcd from Patroni on
+that copy, as a stopped gateway does on a voter.
+
 ### 4. When the third data centre exists
 
 One data copy goes to the third centre, and the etcd voter of the
