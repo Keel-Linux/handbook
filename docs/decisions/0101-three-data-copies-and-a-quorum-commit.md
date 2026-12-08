@@ -388,6 +388,58 @@ To verify by a real test, with 2 centres and the tie-breaker:
    no acknowledged write is lost.
 5. A partition of each centre, and the loss of the tie-breaker.
 
+**Result, 2026-12-07** (evidence
+`evidence/2026-12-07-patroni-two-centres-real-test.md`, with the
+tie-breaker in the simulated third zone): points 1 to 5 are verified,
+and no acknowledged write was lost in any case. One consequence is now
+measured: after the loss or the cut of the whole primary centre, `b1`
+takes the role with every acknowledged write, but it is the only copy
+left. With `synchronous_mode_strict` it does not commit alone, so writes
+wait until a copy of the primary centre follows it again: 85 s after the
+power came back in one run, and 340 s after a cut healed in another,
+because the copy needed `pg_rewind` over the slow link. keel keeps the
+strict mode: no copy commits alone. The third data centre (point 4)
+removes this wait. Until then it is a named limit of the 2-centre
+layout, beside the double failure above.
+
+**Amendment 2026-12-07 (decided by the orchestrator, delegated by the
+maintainer): a whole-centre loss moves with no wait.** The wait above is
+not accepted. In 2-centre mode keel writes `synchronous_mode: true`,
+`synchronous_node_count: 2`, and no `synchronous_mode_strict`:
+
+- while both other copies are up, each commit waits for both, so every
+  acknowledged write is on all 3 copies;
+- when copies are out, the leader waits for the copies that are left.
+  When none is left, it commits alone, and keel sends the alert
+  "commits in one centre only" when this starts, each hour while it
+  lasts, and when it ends;
+- after the loss of the primary centre, `b1` takes the leader key with
+  the etcd majority (its own voter and the tie-breaker) and commits
+  with no other copy. An old primary that does not hold the leader key
+  demotes itself, so two primaries cannot acknowledge writes.
+
+Named limits of this amendment, in 2-centre mode:
+
+1. A copy that commits alone holds the only copy of those writes. A
+   second failure of that copy before another copy returns loses them.
+   This is the case after a whole-centre loss (the survivor), and also
+   when both standbys are down at once (the primary commits alone).
+2. The rule "no copy commits alone" (above, and point 2 of "The rule
+   that makes 3 copies safe") holds in 3-centre mode only. With 3
+   centres a centre loss leaves 2 copies, and keel keeps the strict
+   quorum `ANY 1 (the other two)`.
+
+The real test of this amendment (centre loss and centre cut, 0
+acknowledged writes lost and the first write within 60 s) is to do.
+
+**Result of the amendment, 2026-12-08** (evidence
+`evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`, keel
+installed from its .deb): the loss of the primary centre moved to `b1`
+at 23.2 s with the first write at 32.4 s, and its cut at 38.0 s with the
+first write at 39.7 s. 0 acknowledged writes were lost in 11 cases. With
+`b1` out and then the primary centre lost, `b1` started alone and
+refused the role, as point 3 requires.
+
 ### 4. When the third data centre exists
 
 One data copy goes to the third centre, and the etcd voter of the
@@ -459,10 +511,50 @@ independent tie-breaker of point 3, outside BR1 and BR2.
 3. The Patroni path in keel: the declared configuration, the packages,
    the VIP callback and the alert of the fallback. The service checks of
    0045 section 11 use the API of Patroni.
+   **State, 2026-12-07:** keel pull request 376 (keel 0.23.129): the
+   spec key `database.server.replication.manager: patroni`, Patroni's
+   file from the spec, the VIP through the callback and keel's role
+   loop, the fallback alert, etcd's gateway on its own listener. Still
+   by hand: the etcd user and role of Patroni, its client certificate
+   without a CN, and the voter set (one voter per centre). Open: an
+   allowlist for Patroni's REST API, keel's firewall for its ports, and
+   the service checks of 0045 section 11 through Patroni's API (keel
+   issue 391).
+   **State, 2026-12-08:** keel pull request 404 (keel issue 391, not
+   merged) makes the etcd user and role, the client certificate, the
+   voter set, the allowlist and the firewall; the evidence of
+   2026-12-08 ran with it. Open: keel issues 405 to 408 and 410, and the
+   service checks through Patroni's API.
 4. The real test of the 2-centre layout (the 5 cases of point 3), and the
    same cases as the evidence of this note.
+   **State, 2026-12-08:** done again with keel from its .deb and the
+   amended rule (evidence
+   `evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`):
+   each case of a single failure passes the 60 s rule, the centre loss
+   and cut included, with 0 acknowledged writes lost. In the fallback
+   case (`b1` out, then the primary centre lost) writes wait for the
+   primary centre, by the design. A client that does not use the VIP
+   stays on a frozen primary (a named limit).
+   **State, 2026-12-07:** done in the simulated zones (evidence
+   `evidence/2026-12-07-patroni-two-centres-real-test.md`): 0
+   acknowledged writes lost in 14 runs, a move by itself in each case
+   that needs one, and the first write within 60 s except after the loss
+   or the cut of the primary centre (point 3, "Result").
 5. The move of a current keel pair to Patroni, with its own real test.
    Until then the present pair code stays in production.
+   **State, 2026-12-08 (later):** rehearsed by hand (evidence
+   `evidence/2026-12-08-patroni-move-of-a-keel-pair.md`): a keel pair
+   moved with a dump into a new Patroni cluster (1 MB WAL segments),
+   the old etcd voters kept, and the pair's VIP as Patroni's VIP. Writes
+   stopped for 56.8 s, and 0 acknowledged writes were lost. Still to
+   do: a keel command for the move, the change of local clients to the
+   VIP, and keel issues 405, 406, 411 and 412.
+   **State, 2026-12-08:** not started. Item 4 now passes; the move is
+   the next work, after keel pull request 404 is merged.
+   **State, 2026-12-07:** not started. Item 4 does not meet the 60 s
+   rule for the loss of the primary centre, and the etcd parts of item 3
+   are still by hand. The move must also make each cluster again with
+   1 MB WAL segments (`pg_resetwal --wal-segsize=1` and new base backups).
 6. The third data centre: one copy, `ANY 1 (the other two)`, and its
    real test.
 7. MariaDB: semi-synchronous replication with the 2-centre rule, and its
