@@ -130,6 +130,9 @@ Only the copies route the VIP: a node that is not a copy cannot use it
    zone A cut (move to `b1`, 0 lost), zone B cut (fallback, 0 lost), zone
    C cut and lost (no change).
 
+Tested later: the case below ran on 2026-12-08, and `b1` refused the
+role (`evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`).
+
 Not tested: `b1` down (fallback to `ANY 1 (a2)`), then zone A lost, then
 `b1` back alone. `b1` must then refuse the role, because it can lack the
 writes of the fallback. Patroni's quorum state says so in its code; the

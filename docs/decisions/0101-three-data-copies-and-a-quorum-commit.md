@@ -432,6 +432,14 @@ Named limits of this amendment, in 2-centre mode:
 The real test of this amendment (centre loss and centre cut, 0
 acknowledged writes lost and the first write within 60 s) is to do.
 
+**Result of the amendment, 2026-12-08** (evidence
+`evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`, keel
+installed from its .deb): the loss of the primary centre moved to `b1`
+at 23.2 s with the first write at 32.4 s, and its cut at 38.0 s with the
+first write at 39.7 s. 0 acknowledged writes were lost in 11 cases. With
+`b1` out and then the primary centre lost, `b1` started alone and
+refused the role, as point 3 requires.
+
 ### 4. When the third data centre exists
 
 One data copy goes to the third centre, and the etcd voter of the
@@ -512,8 +520,19 @@ independent tie-breaker of point 3, outside BR1 and BR2.
    allowlist for Patroni's REST API, keel's firewall for its ports, and
    the service checks of 0045 section 11 through Patroni's API (keel
    issue 391).
+   **State, 2026-12-08:** keel pull request 404 (keel issue 391, not
+   merged) makes the etcd user and role, the client certificate, the
+   voter set, the allowlist and the firewall; the evidence of
+   2026-12-08 ran with it. Open: keel issues 405 to 408, and the
+   service checks through Patroni's API.
 4. The real test of the 2-centre layout (the 5 cases of point 3), and the
    same cases as the evidence of this note.
+   **State, 2026-12-08:** done again with keel from its .deb and the
+   amended rule (evidence
+   `evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`):
+   each case passes the 60 s rule, the centre loss and cut included,
+   with 0 acknowledged writes lost. A client that does not use the VIP
+   stays on a frozen primary (a named limit).
    **State, 2026-12-07:** done in the simulated zones (evidence
    `evidence/2026-12-07-patroni-two-centres-real-test.md`): 0
    acknowledged writes lost in 14 runs, a move by itself in each case
@@ -521,6 +540,8 @@ independent tie-breaker of point 3, outside BR1 and BR2.
    or the cut of the primary centre (point 3, "Result").
 5. The move of a current keel pair to Patroni, with its own real test.
    Until then the present pair code stays in production.
+   **State, 2026-12-08:** not started. Item 4 now passes; the move is
+   the next work, after keel pull request 404 is merged.
    **State, 2026-12-07:** not started. Item 4 does not meet the 60 s
    rule for the loss of the primary centre, and the etcd parts of item 3
    are still by hand. The move must also make each cluster again with
