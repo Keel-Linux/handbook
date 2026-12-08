@@ -523,15 +523,17 @@ independent tie-breaker of point 3, outside BR1 and BR2.
    **State, 2026-12-08:** keel pull request 404 (keel issue 391, not
    merged) makes the etcd user and role, the client certificate, the
    voter set, the allowlist and the firewall; the evidence of
-   2026-12-08 ran with it. Open: keel issues 405 to 408, and the
+   2026-12-08 ran with it. Open: keel issues 405 to 408 and 410, and the
    service checks through Patroni's API.
 4. The real test of the 2-centre layout (the 5 cases of point 3), and the
    same cases as the evidence of this note.
    **State, 2026-12-08:** done again with keel from its .deb and the
    amended rule (evidence
    `evidence/2026-12-08-patroni-two-centres-keel-deb-real-test.md`):
-   each case passes the 60 s rule, the centre loss and cut included,
-   with 0 acknowledged writes lost. A client that does not use the VIP
+   each case of a single failure passes the 60 s rule, the centre loss
+   and cut included, with 0 acknowledged writes lost. In the fallback
+   case (`b1` out, then the primary centre lost) writes wait for the
+   primary centre, by the design. A client that does not use the VIP
    stays on a frozen primary (a named limit).
    **State, 2026-12-07:** done in the simulated zones (evidence
    `evidence/2026-12-07-patroni-two-centres-real-test.md`): 0
