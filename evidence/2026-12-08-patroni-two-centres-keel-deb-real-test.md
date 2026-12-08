@@ -146,17 +146,28 @@ both test VMs stayed below 4.
 3. **The rejoin after a centre loss or cut is slow:** 294 s and 362 s.
    Patroni runs `pg_rewind` of the old primary from `b1` over the link
    of 250 ms. Writes go on during the rejoin.
-4. **The loss of the etcd leader's zone can demote the Patroni leader
-   for some seconds** (keel issue 407). Seen again in the fallback case:
-   when `b1` stopped, `a1` lost its etcd connection, and Patroni wrote
-   "promoted self to leader because I had the session lock" at 20.4 s.
-   Only 41 writes were acknowledged in the first 30 s (about 150 are
-   expected).
+4. **A Patroni that uses a gateway in the other centre loses some
+   seconds when that centre stops** (keel issue 410). At T0 of the
+   fallback case, `a1` used `b1`'s gateway: it moved there in an earlier
+   case and did not go back. When `b1` stopped, `a1`'s requests failed,
+   the requests to `a2`'s gateway then timed out for some seconds, and
+   Patroni on `a1` wrote "promoted self to leader because I had the
+   session lock" at 20.4 s. Only 41 writes were acknowledged in the
+   first 30 s (about 150 are expected). In the zone B loss case (the
+   same stop of `b1`), `a1` used `a2`'s gateway and the longest gap was
+   2.6 s. The etcd leader at T0 was not recorded, so this run does not
+   show whether keel issue 407 (the loss of the etcd leader's zone) also
+   had a part.
 5. **The watch's state name is not correct when a copy commits alone.**
    `keel database watch` says "commits stopped" while the leader
    commits alone; the alert text "commits in one centre only, on one
    copy" is correct. Low; to fix with keel issue 407.
-6. Not tested: the alert delivery through ntfy (the test has no
+6. **The hosts order helps the voters only** (keel issue 410). `a1` is
+   no voter and has no gateway of its own, so its first host is `a2`'s
+   gateway. When `a2`'s node is down, a restart of Patroni on `a1` gives
+   the same exit loop as defect 1 below. Not tested: the case "1 copy
+   down" stopped only Patroni on `a2`, not its etcd.
+7. Not tested: the alert delivery through ntfy (the test has no
    `/etc/keel/monitor.json`; keel logged "no alert sent"), and the
    watchdog (CTs, where keel writes `watchdog.mode: off`).
 
@@ -185,8 +196,9 @@ both test VMs stayed below 4.
 Open, found in this test: keel issues 405 (the tie-breaker renders no
 etcd gateway), 406 (the image's database `root` blocks the stop of
 17/main), 407 (the loss of the etcd leader's zone demotes the Patroni
-leader) and 408 (a change of `patroni.vip` does not reach the running
-server).
+leader), 408 (a change of `patroni.vip` does not reach the running
+server) and 410 (a copy that is no etcd voter has no gateway of its
+own).
 
 ## The rehearsal
 
@@ -201,6 +213,18 @@ so the case did not test the refusal. Zone C lost, there: `a1` was
 demoted for about 20 s, because `c` was the etcd leader and its election
 took 10.5 s, longer than Patroni's `retry_timeout` of 9 s (keel issue
 407).
+
+## Faults of the test set-up
+
+- The first zone B cut of this lab (2026-12-07 23:21) is not in the
+  table. The test had made no application role (the script passed the
+  password to `psql -c`, which does not replace variables), and the spec
+  of the test named a VIP outside the test mesh. Both were corrected
+  (see "How the layout was made", step 6), and the case ran again first
+  in the series.
+- The script of the deploy waited 10 minutes for each CT, because a
+  `grep -q` in a pipeline with `pipefail` returned a failure. This
+  changed only the time of the deploy.
 
 ## Set-up
 
