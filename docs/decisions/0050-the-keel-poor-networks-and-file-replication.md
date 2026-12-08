@@ -515,3 +515,80 @@ docs/manifest-v1.md shows one folder per directory and no `exclude`: rule
     situações desse tipo. [...] Obviamente, se a gente tiver uma latência
     de 5 milissegundos, seria o ideal. Mas não é a realidade de todo mundo
     no planeta Terra."
+
+## Amendment 2026-12-07: the files of a failover, and the limit that stays
+
+Decided by the coordinator under the maintainer's delegation (keel#383).
+Carried out in keel 0.23.159 (keel pull request 398).
+
+**What was found.** The database of a pair is semi-synchronous: an
+acknowledged row is on both nodes. Syncthing is asynchronous. A failover
+can therefore make a replica the primary while it lacks files whose rows
+it has. In the failure campaign of Keel Nextcloud (evidence
+2026-12-07-nextcloud-cloud-advanced-failure-campaign.md, case C2), a
+reboot of the primary made the replica the primary while 111 of 128
+acknowledged uploads had their row and no file on it. When the old
+primary joined as the replica, its folder was receive only, and
+syncthing never sends the local changes of such a folder (section 7):
+a person had to copy the files.
+
+**What changes.** Points 5 and 8 of the amendment of 2026-10-20 change
+as follows.
+
+1. **A planned stop waits for the files.** At a shutdown or a reboot of
+   the primary, keel holds the VIP after the web server stops and before
+   its VIP controller, syncthing and the overlay stop, until the replica
+   lacks no file of the primary (the replica's completion as the primary
+   sees it, after a scan, while it is connected), up to 120 s. A planned
+   `keel vip promote` or `keel database promote` first waits until the
+   replica needs no file, up to 120 s, and the holder drains the rest,
+   up to 8 s, after its database takes no write. When a limit passes,
+   the move goes on, and one alert says so.
+2. **The old primary gives back only what the primary lacks.** A
+   proven primary's folders send and receive (point 5 said send only). A
+   replica's folders still receive only, so nothing written on a replica
+   reaches the primary. When a node whose last direction was primary
+   joins as the replica, its folders receive only, its local changes are
+   moved into `.stversions` of their folder and reverted (a directory
+   that keel makes there takes the owner of the folder, so syncthing can
+   still keep a file that the primary deletes), and then only
+   the files that the primary does not have are copied back, as new
+   files. A file with other content goes beside the primary's file as a
+   conflict copy. An empty file, the same content or a file that the
+   primary deleted is not given back. Only then do the folders send,
+   until the primary has those files. **Nothing that the primary holds
+   is replaced or deleted.** keel says and alerts the counts. This closes
+   the gap with no person when the old node returns, as the rejoin of
+   the database keeps a dump. The first real test showed why syncthing's
+   own conflict rule is not enough: after a disk failure the old
+   primary's last uploads were empty, and the rule (the newer
+   modification time wins) replaced 121 good copies on the new primary.
+3. **The lag of the replica.** keel alerts while a replica's folder
+   needs files in 3 database watch runs in a row (60 s to 90 s: the
+   bound). On the end of the holder's lease, a replica that is over the
+   bound does not claim for up to 60 s while the holder's syncthing is
+   still connected to it: the holder lost its lease, not its node, and
+   takes the VIP back by itself (keel#360), or the files catch up. When
+   the holder is unreachable (its syncthing not connected), or after the
+   60 s, the replica claims, and keel alerts that files of the lag can
+   be missing until the old primary returns.
+
+**The named limit: the loss window of an unplanned failover.** When the
+primary's node or zone goes off or its disk fails, the files that the
+primary acknowledged in the last part of the syncthing lag are not on
+the new primary, while their rows are. With the lag under the bound,
+that is the last seconds of writes (the watcher's 1 s, the scan and the
+transfer over the link). When the old node returns, it gives them
+back (point 2) with no person. When it never returns, or its disk lost them
+(campaign case C7: 15 uploads empty after the restart, keel-nextcloud
+issue 17), they are lost. The database of the same failover loses no
+acknowledged row. A pair that must lose no acknowledged file in any
+failover needs synchronous storage for its files; for Nextcloud a
+separate note moves the data to quorum object storage.
+
+**Not chosen.** A primary that acknowledges a file only once the replica
+has it: syncthing has no such mode, and the application acknowledges
+before syncthing sees the file. A send-back by a copy outside syncthing
+(rsync over the overlay): a second transport and a second set of
+permissions. Syncthing's own conflict rule alone (both folders send and
+receive): it can replace a good file with an empty one.
