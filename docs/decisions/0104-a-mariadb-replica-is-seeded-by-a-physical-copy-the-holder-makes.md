@@ -58,12 +58,12 @@ cost per table across the link, with the least new power.
 | The load on a disk at 200 ms per fsync | about 650 s | about 650 s | about 34 s |
 | The load on a normal disk | 6 to 8 s | 6 to 8 s | a few seconds |
 | Within the 600 s of a waiting apply, slow disk | no | no | yes |
-| New power | none | a request on the members' channel that makes the holder run a root client, and a pull of its file | the same request and pull; the `mariadb-backup` package on every MariaDB node; the replica's data directory replaced while its server is stopped |
+| New power | none | a request on the members' channel that makes the holder run a root client, and a pull of its file | the same request and pull; the `mariadb-backup` and `zstd` packages on every MariaDB node; the replica's data directory replaced while its server is stopped |
 
 A alone does not meet the target: 340 s of dump stays a cost per table.
 B removes the round trips but keeps the load on a slow disk at about 10
 minutes, so a waiting apply still needs the lock change of keel 0.23.169.
-C removes both. B and C need the same new request; C adds a package and a
+C removes both. B and C need the same new request; C adds two packages and a
 swap of the data directory, which the PostgreSQL seed already does
 (keel.system.dbpgseed: the copy goes to a sibling directory, the old one
 is kept aside, and a failure puts it back).
@@ -89,18 +89,23 @@ when all of these are true:
   by both members), checked as keel.mesh.vipserve checks a VIP message;
 - this node holds the VIP now: its role file says it is the primary of
   that VIP, and its own claim is the newest it knows (keel.mesh.vipnode);
-  a node that is fenced or in doubt refuses;
+  a node that is fenced, released or in doubt (keel#195) refuses;
 - no other copy for that VIP is in work on this node.
 
-The holder then makes the copy into a spool directory of mode 0700 under
-`/var/tmp`, readable by root only, after it checks that its own disk
+The holder then makes the copy into a directory of mode 0700 under
+`/var/lib/keel/database`, which only root reaches (a name under
+`/var/tmp` could be made first by any local user, with a copy of
+theirs), after it checks that its own disk
 has room for it. The replica pulls it in pieces with the same request,
 two pieces in flight (the channel's 2 slots for each source). Each piece
 names the copy and its own offset, and the replica checks the SHA-256 of
 the whole copy before it extracts it. The holder removes the copy when
 the replica says it has it, or one hour after the last piece it gave. A
-member outside the pair, or a node that is not the holder, gets a
-refusal and no byte.
+member outside the pair gets a refusal and no byte. A node that is not
+the holder, or cannot make a copy, answers "no" with its reason as a
+normal answer and not as a refusal: the members' channel blocks a source
+after 5 refusals in a minute (keel.mesh.listener), and a seed must never
+block the pair's claims and releases.
 
 The size of a piece is set by measurement. Each exchange on the
 members' channel is a new TCP connection, so TCP slow start costs every
@@ -128,24 +133,26 @@ only when a real database needs it.
 
 | Guarantee of the logical seed | With the physical copy |
 | --- | --- |
-| The `mysql` and `sys` schemas are not copied; the primary's accounts are aligned, and the replica keeps its own | The copy holds the holder's `mysql` schema. The two nodes of a pair hold the same accounts by design (the alignment makes them equal). After the swap and before the server takes connections, keel database follow applies the replica's lock of accounts again (keel.system.dbreadonly.lock), as it does at every follow of a replica |
+| The `mysql` and `sys` schemas are not copied; the primary's accounts are aligned, and the replica keeps its own | The copy holds the holder's `mysql` schema. Before the swap the replica reads its own accounts; after the server starts on the copy, and before replication starts, it gives them back with the binary log off, so that the result is the dump's: an account the copy lacks is created as the replica had it, an account both hold keeps the replica's authentication (each node makes its own application password), and the server's own accounts (root, mysql, the replication account) keep the replica's grants too, which holds the lock of keel.system.dbreadonly as the replica recorded it. Between the start and these statements (seconds), the server is read only from its configuration. A holder with roles or grants to PUBLIC is refused before anything changes, as the dump refuses it |
 | The binary log history of the copy (keel#202) | `mariadb_backup_binlog_info` names the GTID state of the copy. As now: `RESET MASTER`, the history, `gtid_slave_pos`, then replication |
 | The dump of the replica's first-boot schemas is kept | Unchanged: it is made before anything is changed |
 | The room on the replica's disk | The holder states the size of the copy in its first answer; the replica refuses when its disk has less than twice that size, before it changes anything |
-| A failure leaves the machine as it was until the drop | Until the swap, nothing of the replica changes. A failure in the swap puts the old data directory back (dbpgseed's pattern) |
+| A failure leaves the machine as it was until the drop | Until the swap, nothing of the replica changes. A failure in the swap, or after it until replication starts, puts the old data directory back and starts the server on it (dbpgseed's pattern); a swap cut short between its two moves is put back at the next seed |
 | The seed runs under the lock of the replication | Unchanged |
 
-### 4. The package
+### 4. The packages
 
-`mariadb-backup` goes into the MariaDB layer of each image (the same
-version as the server, from Debian 13). Images that are already published
-get it with their next rebuild. keel depends on it only for this path.
+`mariadb-backup` (the same version as the server) and `zstd` go into the
+MariaDB layer of each image, from Debian 13. Images that are already
+published get them with their next rebuild. keel recommends them and
+does not depend on them: without them, the seed takes the dump.
 
 ### 5. The fallback
 
-A holder that refuses the request as malformed (400, an older keel) or
-as not possible (501, no `mariadb-backup`), or a copy that is too large
-for the seed's wait, gets the client dump of today, with `--skip-triggers`
+A holder that refuses the request as malformed (an older keel), or
+answers that it cannot make a copy (no `mariadb-backup` or `zstd`, no
+room, not the holder now), a copy larger than 4 GiB (about 6 hours at
+200 KiB/s, the seed's wait), or any failure before the swap, gets the client dump of today, with `--skip-triggers`
 when the primary has no trigger, read again after the dump: the
 accounts-changed check of dbseed shows the pattern. A seed says which
 path it took.
