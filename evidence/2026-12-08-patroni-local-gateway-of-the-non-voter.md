@@ -104,22 +104,49 @@ purged, Patroni's file as keel wrote it.
 The journals of the 4 containers and the files that keel wrote are kept
 with the test material of the agent.
 
+## Step 5: round 2, the head b0a4c8c
+
+keel PR 422, head `b0a4c8c` (the leader path: a restart waits in
+`/var/lib/keel/database/patroni-restart`), built with
+`dpkg-buildpackage`; `keel_0.23.164_all.deb` sha256
+`fb866d1c325a5d374adbe7abe5b252358e8657039d37723877601552891a36f9`.
+Date: 2026-12-09, 00:57 to 01:12 UTC.
+
+| Case | Result |
+| --- | --- |
+| Baseline, Patroni with the direct hosts, `a1` leads, etcd on `a2` frozen, 2 times | loop gaps 4.92 s and 2.48 s |
+| L1: the apply that brings the proxy while `a1` leads | Patroni reloaded, the file `patroni-restart` written, "its new etcd hosts apply when it restarts"; a second apply: "still leads", 0 changes |
+| L2: `a1` a replica again (switchover to `a2`), then the apply | "restart patroni@main.service: its etcd hosts changed", the file removed, 2 changes, 0 failed |
+| R3 with the proxy, 3 times | loop gaps 4.90 s, 3.99 s and 4.91 s; `a1` keeps the leader key |
+| Cold start: `a2` down, `a1` rebooted | `NRestarts=1`, then stable (baseline: 8 in 90 s) |
+
+The gaps with the proxy are of the same size as the gaps with the
+direct hosts, and below the retry time of 9 s. At the cold start,
+haproxy sends the first request to `a2` before its checks mark it
+down; Patroni exits once and is restarted after 5 s. The lab containers
+were destroyed after this round. Their journals are kept with the test
+material of the agent.
+
 ## Answer
 
 1. Yes. 0 restarts against 8.
 2. Yes.
 3. Yes, in both cases, with a gap of 6 to 7 s against a TTL of 20 s.
 4. Yes. A replica's Patroni is restarted once, when its hosts change.
-   A leader's Patroni is reloaded, and keel says that the new hosts
-   apply at its next start; this path has a unit test, and was not run
-   on the lab.
+   A leader's Patroni is reloaded, and keel restarts it at the first
+   apply that finds it a replica. Round 2 ran this path (step 5).
 
 ## Limits
 
 - A proxy that does not run takes etcd from Patroni on that copy. The
   unit restarts after 2 s. This is the same risk as before for a voter
   whose own gateway stops.
-- haproxy must be installed. The layer `keel-postgresql` does not
-  install it yet. Without it, keel keeps the old hosts and says so.
+- haproxy must be installed. By the decision of 2026-12-09 (0101
+  amendment), the layer `keel-postgresql` does not install it: it comes
+  with the Patroni path only. Without it, keel keeps the old hosts, and
+  apply and `keel diff` end with a refusal that names the package
+  (keel PR 422, 0.23.166).
+- At a cold start with the voter of its centre down, Patroni exits once
+  before the proxy marks that gateway down.
 - The check of a gateway in the other centre takes up to 1 s on the
   250 ms link (its TLS handshake), with a 2 s timeout.
