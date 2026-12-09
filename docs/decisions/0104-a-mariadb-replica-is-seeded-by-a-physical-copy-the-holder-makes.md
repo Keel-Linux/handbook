@@ -1,12 +1,12 @@
 # 0104: A MariaDB replica is seeded by a physical copy that the holder makes
 
 Date: 2026-12-09
-Status: **proposed, 2026-12-09.** The coordinator asked for this note
-before the members' channel gets a new request, and delegated its
-acceptance on the evidence (the rule of 2026-12-07). It is accepted
-only after the real test in "What makes it accepted" passes. Nothing in
-this note is released. keel 0.23.169 (keel pull request 432) only says
-what a seed does while it runs.
+Status: **accepted, 2026-12-09**, on the evidence
+`evidence/2026-12-09-decision-0104-physical-seed-real-test.md`: the 4
+tests of "What makes it accepted" pass. The coordinator asked for this
+note before the members' channel gets a new request, and delegated its
+acceptance on the evidence (the rule of 2026-12-07). The code is keel
+pull request 436 (0.23.171); nothing of it is released yet.
 
 ## What was asked
 
@@ -68,7 +68,7 @@ swap of the data directory, which the PostgreSQL seed already does
 (keel.system.dbpgseed: the copy goes to a sibling directory, the old one
 is kept aside, and a failure puts it back).
 
-## Decision (proposed)
+## Decision
 
 ### 1. The copy: C, a physical copy that the holder makes
 
@@ -133,7 +133,7 @@ only when a real database needs it.
 
 | Guarantee of the logical seed | With the physical copy |
 | --- | --- |
-| The `mysql` and `sys` schemas are not copied; the primary's accounts are aligned, and the replica keeps its own | The copy holds the holder's `mysql` schema. Before the swap the replica reads its own accounts; after the server starts on the copy, and before replication starts, it gives them back with the binary log off, so that the result is the dump's: an account the copy lacks is created as the replica had it, an account both hold keeps the replica's authentication (each node makes its own application password), and the server's own accounts (root, mysql, the replication account) keep the replica's grants too, which holds the lock of keel.system.dbreadonly as the replica recorded it. Between the start and these statements (seconds), the server is read only from its configuration. A holder with roles or grants to PUBLIC is refused before anything changes, as the dump refuses it |
+| The `mysql` and `sys` schemas are not copied; the primary's accounts are aligned, and the replica keeps its own | The copy holds the holder's `mysql` schema. Before the swap the replica reads its own accounts; after the server starts on the copy, and before replication starts, it gives them back with the binary log off, so that the result is the dump's: an account the copy lacks is created as the replica had it, an account both hold keeps the replica's authentication (each node makes its own application password), and the server's own accounts (root, mysql, the replication account) keep the replica's grants too, which holds the lock of keel.system.dbreadonly for root as the replica recorded it. Other accounts, such as admin, get the holder's grants with READ_ONLY ADMIN, and read_only does not stop them. So the server starts closed on the copy (skip-networking, its socket in a directory of mode 0700 owned by mysql, no socket unit): keel gives the accounts back, starts the history and replication, takes READ_ONLY ADMIN again (dbreadonly.lock), and only then starts the server open. The real test found this: without it, admin kept READ_ONLY ADMIN for 9 minutes and more. The client dump's alignment has the same window; keel#435. A holder with roles or grants to PUBLIC is refused before anything changes, as the dump refuses it |
 | The binary log history of the copy (keel#202) | `mariadb_backup_binlog_info` names the GTID state of the copy. As now: `RESET MASTER`, the history, `gtid_slave_pos`, then replication |
 | The dump of the replica's first-boot schemas is kept | Unchanged: it is made before anything is changed |
 | The room on the replica's disk | The holder states the size of the copy in its first answer; the replica refuses when its disk has less than twice that size, before it changes anything |
