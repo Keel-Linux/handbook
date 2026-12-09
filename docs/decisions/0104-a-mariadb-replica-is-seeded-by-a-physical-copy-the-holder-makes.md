@@ -87,19 +87,42 @@ when all of these are true:
 
 - the sender is the other member of the pair record of that VIP (signed
   by both members), checked as keel.mesh.vipserve checks a VIP message;
-- this node holds the VIP now (its claim proven, as keel database follow
-  asks it);
+- this node holds the VIP now: its role file says it is the primary of
+  that VIP, and its own claim is the newest it knows (keel.mesh.vipnode);
+  a node that is fenced or in doubt refuses;
 - no other copy for that VIP is in work on this node.
 
 The holder then makes the copy into a spool directory of mode 0700 under
-`/var/tmp`, readable by root only. The replica pulls it in pieces with
-the same request, each piece within the channel's limit of 64 KB for each
-message and its 30 s answer, two pieces in flight (the channel's 2 slots
-for each source). Each piece names the copy's SHA-256 and its own offset,
-and the replica checks the SHA-256 of the whole copy before it extracts
-it. The holder removes the copy when the replica says it has it, or one
-hour after it was made. A member outside the pair, or a node that is not
-the holder, gets a refusal and no byte.
+`/var/tmp`, readable by root only, after it checks that its own disk
+has room for it. The replica pulls it in pieces with the same request,
+two pieces in flight (the channel's 2 slots for each source). Each piece
+names the copy and its own offset, and the replica checks the SHA-256 of
+the whole copy before it extracts it. The holder removes the copy when
+the replica says it has it, or one hour after the last piece it gave. A
+member outside the pair, or a node that is not the holder, gets a
+refusal and no byte.
+
+The size of a piece is set by measurement. Each exchange on the
+members' channel is a new TCP connection, so TCP slow start costs every
+piece again. On a bench (one network namespace, 125 ms ± 10 ms each
+way, MTU 1420), with two pieces in flight:
+
+| Piece | No loss | 0.5 % loss |
+| --- | --- | --- |
+| 32 KiB (an answer of about 58 KB, in the bridge's present limit of 64 KiB) | about 60 KiB/s of copy | about 60 KiB/s |
+| 256 KiB (an answer of about 480 KB, in the channel's MAX_BODY of 512 KiB) | about 285 KiB/s | about 200 KiB/s |
+| one TCP stream, for comparison | 8.1 MiB/s | 195 KiB/s |
+
+The pieces are 256 KiB, and the bridge between the listener and the root
+side (keel.mesh.bridge, decision 0048) takes messages up to 768 KiB in
+place of 64 KiB. Nothing else of the channel changes. With pieces of
+256 KiB, a copy of 1 GB with zstd takes about 1 to 1.4 hours, and the
+6 hours of a seed's wait (dbseed.SEED_WAIT) cover about 4 GB. A copy that
+the holder states as larger than that gets the client dump (item 5).
+One stream is about 30 times faster on a clean link. It needs the root
+side to give the listener a file descriptor of the copy, which is a
+change to the listener's sandbox of 0048. That is a later note, made
+only when a real database needs it.
 
 ### 3. What replaces each guarantee of the logical seed
 
@@ -120,8 +143,9 @@ get it with their next rebuild. keel depends on it only for this path.
 
 ### 5. The fallback
 
-A holder with no answer to the request (an older keel, or a node without
-`mariadb-backup`) gets the client dump of today, with `--skip-triggers`
+A holder that refuses the request as malformed (400, an older keel) or
+as not possible (501, no `mariadb-backup`), or a copy that is too large
+for the seed's wait, gets the client dump of today, with `--skip-triggers`
 when the primary has no trigger, read again after the dump: the
 accounts-changed check of dbseed shows the pattern. A seed says which
 path it took.
