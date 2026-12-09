@@ -152,10 +152,11 @@ does not depend on them: without them, the seed takes the dump.
 A holder that refuses the request as malformed (an older keel), or
 answers that it cannot make a copy (no `mariadb-backup` or `zstd`, no
 room, not the holder now), a copy larger than 4 GiB (about 6 hours at
-200 KiB/s, the seed's wait), or any failure before the swap, gets the client dump of today, with `--skip-triggers`
-when the primary has no trigger, read again after the dump: the
-accounts-changed check of dbseed shows the pattern. A seed says which
-path it took.
+200 KiB/s, the seed's wait), or any failure before the swap, gets the client dump of today. A seed
+says which path it took, and why. The dump with `--skip-triggers` when
+the primary has no trigger (8 statements for each table in place of 12)
+is not part of this decision: it needs the triggers read again after the
+dump, and the physical copy removes the cost it would cut.
 
 ### 6. What a seed says
 
