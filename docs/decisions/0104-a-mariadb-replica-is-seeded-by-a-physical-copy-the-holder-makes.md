@@ -3,7 +3,8 @@
 Date: 2026-12-09
 Status: **accepted, 2026-12-09**, on the evidence
 `evidence/2026-12-09-decision-0104-physical-seed-real-test.md`: the 4
-tests of "What makes it accepted" pass. The coordinator asked for this
+tests of "What makes it accepted" pass; test 3 on real nodes is in
+the integrated gate of keel 0.23.166 and later. The coordinator asked for this
 note before the members' channel gets a new request, and delegated its
 acceptance on the evidence (the rule of 2026-12-07). The code is keel
 pull request 436 (0.23.171); nothing of it is released yet.
@@ -151,7 +152,10 @@ does not depend on them: without them, the seed takes the dump.
 
 A holder that refuses the request as malformed (an older keel), or
 answers that it cannot make a copy (no `mariadb-backup` or `zstd`, no
-room, not the holder now), a copy larger than 4 GiB (about 6 hours at
+room, not the holder now, or a `mariadb-backup` of another version than
+its running server, as after a partial upgrade: the server 11.8.6 and
+the tool 11.8.9), a holder whose server is of another version than the
+replica's, or a replica whose own `mariadb-backup` and server differ, a copy larger than 4 GiB (about 6 hours at
 200 KiB/s, the seed's wait), or any failure before the swap, gets the client dump of today. A seed
 says which path it took, and why. The dump with `--skip-triggers` when
 the primary has no trigger (8 statements for each table in place of 12)
@@ -175,6 +179,10 @@ the check, the extract, the prepare, the swap and the start.
 2. The same pairing with a holder that does not answer the request: the
    fallback seeds the replica.
 3. A member outside the pair sends the request: refused, no file made.
+   The unit tests show it; the integrated gate of keel 0.23.166 and
+   later shows it on real nodes (a third node of a cloud_advanced pair
+   asks the holder: refused, no file, and the pair's claims are not
+   blocked).
 4. The swap is broken once (the server's start refused): the old data
    directory is back and the replica is as it was.
 

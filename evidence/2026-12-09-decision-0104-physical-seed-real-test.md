@@ -21,7 +21,8 @@ with the keel branch `feat/0104-physical-seed` on keel 0.23.165:
    writes through read_only.
 2. A holder with keel 0.23.165, which does not know the request: the
    replica takes the client dump, and the dump seeds it (15.2 min).
-3. A member outside the pair: unit tests only (see below).
+3. A member outside the pair: unit tests only (see below); the real
+   check is in the integrated gate of keel 0.23.166 and later.
 4. The start of the server on the copy refused: the old data directory
    is back, the server runs on it, read only and locked, and it
    replicates again.
