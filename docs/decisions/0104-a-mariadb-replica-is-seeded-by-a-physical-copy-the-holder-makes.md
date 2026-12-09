@@ -1,0 +1,156 @@
+# 0104: A MariaDB replica is seeded by a physical copy that the holder makes
+
+Date: 2026-12-09
+Status: **proposed, 2026-12-09.** The coordinator asked for this note
+before the members' channel gets a new request, and delegated its
+acceptance on the evidence (the rule of 2026-12-07). It is accepted
+only after the real test in "What makes it accepted" passes. Nothing in
+this note is released. keel 0.23.169 (keel pull request 432) only says
+what a seed does while it runs.
+
+## What was asked
+
+On 2026-12-09 the cloud_simple commissioning of Nextcloud failed. The
+first pairing of its replica took 19 minutes, with no line on the
+console of the first boot. The runner's apply gave up on the sync lock
+after 600 s, and the commissioning took the node for stuck. The
+measurements on the containers of that run (read only, with the
+permission of the agent of the round) and on a bench:
+
+| Step | Where | Measured |
+| --- | --- | --- |
+| `mariadb-dump` of the primary, as the seed runs it | from the replica on BR2 to the primary on BR1, 253 ms round trip | 503.7 s for 549 KB (139 tables) |
+| the same dump | on the primary itself | 0.61 s |
+| statements that the dump sends | bench, MariaDB 11.8.9 | 12 for each table; 8 with `--skip-triggers` |
+| one fsync of 4 KiB | the replica's disk on BR2, 6 commissioning runs on the host | 219 ms (IO pressure 50 to 64 %) |
+| the load of a 139-table dump | the replica, 12:13:25 to 12:23:04 | 580 s |
+| InnoDB fsyncs of that load | bench | 1417; 1281 with `innodb_flush_log_at_trx_commit = 2`; 1278 with the doublewrite buffer off too |
+| the load of the same dump | bench, a normal disk | 6 to 8 s |
+| the load of the same dump | bench, 200 ms added to each fsync | 654 s |
+| a physical copy (`mariadb-backup`) of the same data: extract and prepare, then the server's start | bench, 200 ms added to each fsync | 30.5 s, then 3.3 s |
+| the stream of that physical copy | bench | 56 MB, 389 KB with zstd |
+
+The two costs have different causes:
+
+1. **The dump costs round trips, not bytes.** `mariadb-dump` sends its
+   statements one after the other, about 12 for each table, and each
+   waits for its answer. At 250 ms that is about 3.6 s for each table:
+   WordPress (12 tables) about 45 s, Nextcloud (139 tables) about 8.5
+   minutes. Every MariaDB application with many tables has this cost
+   (OJS next). The PostgreSQL seed is not affected: pg_basebackup sends
+   one stream.
+2. **The load costs fsyncs.** Each table is DDL with about nine fsyncs,
+   whatever the flush settings. On a normal disk that is seconds. On a
+   busy disk at about 200 ms for each fsync it is about 10 minutes. A
+   slow disk at backup hours is infrastructure (the rule of
+   2026-11-10), so the busy host alone does not justify a change. The
+   round trips do: they are the design link of 0050, on any disk.
+
+The question for this note: how a replica gets its first copy without a
+cost per table across the link, with the least new power.
+
+## The candidates
+
+| | A. The client dump, trimmed | B. A logical dump that the holder makes | C. A physical copy that the holder makes |
+| --- | --- | --- | --- |
+| What | as now, with `--skip-triggers` when the primary has no trigger | the holder runs `mariadb-dump` locally; the replica pulls the file and loads it | the holder runs `mariadb-backup --backup --stream=mbstream`; the replica pulls it, extracts, prepares and starts on it |
+| The dump at 250 ms, 139 tables | about 340 s (8 statements per table) | about 1 s, then one transfer (a few KB to MB with zstd) | a few seconds, then one transfer (389 KB with zstd here) |
+| The load on a disk at 200 ms per fsync | about 650 s | about 650 s | about 34 s |
+| The load on a normal disk | 6 to 8 s | 6 to 8 s | a few seconds |
+| Within the 600 s of a waiting apply, slow disk | no | no | yes |
+| New power | none | a request on the members' channel that makes the holder run a root client, and a pull of its file | the same request and pull; the `mariadb-backup` package on every MariaDB node; the replica's data directory replaced while its server is stopped |
+
+A alone does not meet the target: 340 s of dump stays a cost per table.
+B removes the round trips but keeps the load on a slow disk at about 10
+minutes, so a waiting apply still needs the lock change of keel 0.23.169.
+C removes both. B and C need the same new request; C adds a package and a
+swap of the data directory, which the PostgreSQL seed already does
+(keel.system.dbpgseed: the copy goes to a sibling directory, the old one
+is kept aside, and a failure puts it back).
+
+## Decision (proposed)
+
+### 1. The copy: C, a physical copy that the holder makes
+
+The replica's first copy, and every reseed of keel (keel#387, keel#417),
+is a physical copy of the holder, made on the holder by `mariadb-backup`
+11.8 from Debian 13, streamed with zstd, extracted on the replica into a
+sibling of its data directory, prepared there, and swapped in while the
+replica's server is stopped, as dbpgseed does it. The client dump stays
+as the fallback (item 5).
+
+### 2. The trigger and the transport: the members' channel, nothing new to listen
+
+No new port and no new listener. The replica sends a request "seed this
+VIP" on the members' channel. The root side of the holder answers it only
+when all of these are true:
+
+- the sender is the other member of the pair record of that VIP (signed
+  by both members), checked as keel.mesh.vipserve checks a VIP message;
+- this node holds the VIP now (its claim proven, as keel database follow
+  asks it);
+- no other copy for that VIP is in work on this node.
+
+The holder then makes the copy into a spool directory of mode 0700 under
+`/var/tmp`, readable by root only. The replica pulls it in pieces with
+the same request, each piece within the channel's limit of 64 KB for each
+message and its 30 s answer, two pieces in flight (the channel's 2 slots
+for each source). Each piece names the copy's SHA-256 and its own offset,
+and the replica checks the SHA-256 of the whole copy before it extracts
+it. The holder removes the copy when the replica says it has it, or one
+hour after it was made. A member outside the pair, or a node that is not
+the holder, gets a refusal and no byte.
+
+### 3. What replaces each guarantee of the logical seed
+
+| Guarantee of the logical seed | With the physical copy |
+| --- | --- |
+| The `mysql` and `sys` schemas are not copied; the primary's accounts are aligned, and the replica keeps its own | The copy holds the holder's `mysql` schema. The two nodes of a pair hold the same accounts by design (the alignment makes them equal). After the swap and before the server takes connections, keel database follow applies the replica's lock of accounts again (keel.system.dbreadonly.lock), as it does at every follow of a replica |
+| The binary log history of the copy (keel#202) | `mariadb_backup_binlog_info` names the GTID state of the copy. As now: `RESET MASTER`, the history, `gtid_slave_pos`, then replication |
+| The dump of the replica's first-boot schemas is kept | Unchanged: it is made before anything is changed |
+| The room on the replica's disk | The holder states the size of the copy in its first answer; the replica refuses when its disk has less than twice that size, before it changes anything |
+| A failure leaves the machine as it was until the drop | Until the swap, nothing of the replica changes. A failure in the swap puts the old data directory back (dbpgseed's pattern) |
+| The seed runs under the lock of the replication | Unchanged |
+
+### 4. The package
+
+`mariadb-backup` goes into the MariaDB layer of each image (the same
+version as the server, from Debian 13). Images that are already published
+get it with their next rebuild. keel depends on it only for this path.
+
+### 5. The fallback
+
+A holder with no answer to the request (an older keel, or a node without
+`mariadb-backup`) gets the client dump of today, with `--skip-triggers`
+when the primary has no trigger, read again after the dump: the
+accounts-changed check of dbseed shows the pattern. A seed says which
+path it took.
+
+### 6. What a seed says
+
+The lines of keel 0.23.169 stay. They name each step of the physical
+path: the request, the copy on the holder, the pull with its bytes,
+the check, the extract, the prepare, the swap and the start.
+
+## What makes it accepted
+
+1. A real test by hand on a pair behind the design link (250 ms, loss),
+   the replica on BR2: the first pairing of a Nextcloud replica by C, its
+   time for each step, the replica's tables and GTID position against
+   the holder's, and replication that applies a new write. The disk of
+   BR2 measured at the same time (sequential write and fsync), because
+   the copy writes about 56 MB for a small database. An evidence file.
+2. The same pairing with a holder that does not answer the request: the
+   fallback seeds the replica.
+3. A member outside the pair sends the request: refused, no file made.
+4. The swap is broken once (the server's start refused): the old data
+   directory is back and the replica is as it was.
+
+Each real test counts in the limit of 3 real tests at once.
+
+## What this note does not change
+
+The PostgreSQL seed. The rule that a node is reseeded only by the
+operator's `--destroy-local-database` or by the cases of keel#387 and
+keel#417. The `mysql` schema of a cloud_simple first boot, which the
+first-boot dump keeps.
