@@ -58,8 +58,10 @@ Found on the way:
   minutes in quiet periods ("watchprefix failed"), and 0 times on the
   voter `a2`. The idle time is now 1 h.
 - A check that put all gateways out (a wrong match string) made `a1`,
-  the leader, demote in 2 s: "demoting self because DCS is not
-  accessible". A proxy that does not run takes etcd from Patroni.
+  the leader, demote: the gateways were out at 17:15:06, and Patroni
+  wrote "demoting self because DCS is not accessible" at 17:15:15, 9 s
+  later (its retry time), and had demoted at 17:15:17. A proxy that
+  does not run takes etcd from Patroni.
 - After a move of the backend, Patroni logs "Invalid auth token" once
   and logs in again: etcd's auth tokens are of one member. So the proxy
   sends all streams to one gateway at a time.
