@@ -55,6 +55,7 @@ instance I is user `runnerI`, uid 1100+I, service `actions-runner@I`:
 | LXC defaults | `/home/runnerI/.config/lxc/default.conf`, from `/usr/local/share/keel-runner/lxc-default.runnerI.conf`: veth on `lxcbr0`, that user's idmap, profile `lxc-container-default-with-nesting` |
 | AppArmor | `/etc/apparmor.d/lxc/lxc-default-with-nesting` with the two systemd 257 credentials mount rules (`mount fstype=ramfs,` and the read-only remount with `nosymfollow`, handbook#41), so journald runs in the CI containers |
 | Scratch | `/var/tmp/keel-ci`, `root:root` mode 1777 as `/tmp`: every instance creates its trees there (the workflows hard code the path) and the sticky bit keeps them each user's own. Not a group directory: `bin/unprivileged-lxc cleanup` removes a tree from inside the job's user namespace, where only the user's own uid and gid are mapped, so a group write bit is refused there (mode 1771 `root:keel-ci` failed every job's cleanup on 2026-10-07) |
+| Job slots | `/var/tmp/keel-ci-slots`, `root:root` mode 0755, with `netns.0` and `netns.1`, `root:root` mode 0666, kept by `/etc/tmpfiles.d/keel-ci-slots.conf` (`d` and `f` lines, age `-`: never cleaned). Each job of a group of `lxc-trixie.yml` (input `slots-group`, keel's netns jobs: `netns`) holds one of these files with `flock` while it runs, so at most 2 such jobs run at once on the VM (keel-linux/.github `bin/ci-slot`, keel issue 352). Owned by root, because the job resets remove each runner user's own files in `/var/tmp` (see below): a file of a runner user was removed while another job held its lock, and a file made again is a new file, so more than 2 jobs could run. A new group or slot is one more file here |
 | Job hygiene | `/usr/local/libexec/keel-runner/job-reset.sh` and `job-reset-completed.sh`, `/usr/local/sbin/keel-runner-start-reset runnerI`, `/usr/local/share/keel-runner/`, drop-in `actions-runner@.service.d/keel-hardening.conf` |
 | Runner | actions/runner 2.338.0 in `/home/runnerI/actions-runner`, template `actions-runner@.service` (`User=runner%i`, `run.sh`, `Restart=always`, `KillMode=process`, `OOMPolicy=continue`), the eight instances enabled |
 | Limits | drop-in `actions-runner@I.service.d/keel-slice.conf` puts instance I in `user-(1100+I).slice`, the slice of its user manager; `user-UID.slice.d/90-keel-limits.conf` gives that slice `MemoryMax=2560M`, `MemorySwapMax=0`, `CPUWeight=100`, `TasksMax=8192` |
@@ -67,7 +68,9 @@ user, home and subordinate range from whoever runs it, and
 `runner`; each removes only its own user's home, user units and container
 scopes, its own service's processes, and the files its uid or its
 subordinate ids own in `/var/tmp/keel-ci`, `/tmp`, `/var/tmp` and
-`/dev/shm`. With one instance named `runner` they do what keel-lxc-1's do,
+`/dev/shm`. The job slots in `/var/tmp/keel-ci-slots` are root's, so no
+reset removes them (keel issue 352). With one instance named `runner` they
+do what keel-lxc-1's do,
 so keel-lxc-1 can take them unchanged; until it does, a change to the
 common parts is made in both files. Left out, because
 they belong to the public services VM: the `site` user, `/srv` trees, the
