@@ -1,0 +1,159 @@
+# Evidence: Keel on Incus, the cause of the Anubis failure, and the units without DynamicUser
+
+Date: 2026-12-16, from 14:46. The time zone is UTC. Decision:
+[0108](../docs/decisions/0108-keel-units-do-not-depend-on-dynamicuser.md).
+
+No secret is in this file. The addresses of the test machines are not
+shown.
+
+## Verdict
+
+<!-- filled at the end -->
+
+## The defect
+
+The maintainer's real node: Keel WordPress, simple mode, keel 0.23.173,
+keel-web 0.4.5, an unprivileged Incus container (`security.nesting`
+true, `security.idmap.isolated` true, `raw.lxc` `lxc.tty.max = 2`, a
+btrfs pool). The host is Debian 12 with kernel 6.1.0-58 and Incus 7.7.
+After the Anubis overlay was enabled, `anubis@keel.service` failed
+again and again with 217/USER ("Failed to update dynamic user
+credentials: Permission denied"). The kernel log of the host has 332
+AppArmor lines `operation="file_lock" family="unix" sock_type="dgram"
+requested_mask="send"`. `keel spec apply --system` stopped with exit
+16 and the line "start anubis@keel.service: failed". `keel diff` said
+"no drift", while the front of Keel Web was not in place and the
+requests went past Anubis.
+
+## The test machines
+
+| Name | What | Kernel | Incus | Storage |
+| --- | --- | --- | --- | --- |
+| H1 | a KVM VM in the BR1 test VM, Debian 13 cloud image | 6.12.121 cloud | 6.0.4 (Debian) | dir and btrfs |
+| H2 | a KVM VM in the BR1 test VM, Debian 12 generic image | 6.1.0-58 | 7.7 (Zabbly) | btrfs |
+| P1 | the BR1 test VM, Proxmox VE 9.2 | 7.0.14-pve | not applicable | dir |
+| P2 | the BR2 test VM, Proxmox VE 9.2 | 7.0.14-pve | not applicable | dir |
+
+The image of every container is the published stable
+`debian-13-keel-wordpress_19.0-26_amd64.tar.zst` (sha256
+`5213b211e938d6bb1c56fbe5d3133db4336ee667094758df2cd64704e1b174b5`),
+imported into Incus as a split image (a `metadata.yaml` and the same
+rootfs tarball). Each container gets a preseeded
+`/etc/keel/instance.yaml` (simple mode, no appliance block, as the
+maintainer's node) before its first start. Then keel 0.23.173 from
+`trixie`, `appliance.name: wordpress`, every overlay written out, Anubis
+enabled, and `keel spec apply --system`.
+
+## The cause
+
+| Container | Host | Options | `anubis@keel` | AppArmor denials |
+| --- | --- | --- | --- | --- |
+| u-wp-dir | H1 | nesting, idmap of the host (0 1000000 1000000000) | active | 0 |
+| u-wp-iso | H1 | nesting, idmap isolated (0 1065536 65536), btrfs | active | 0 |
+| u-wp-bw | H2 | nesting, idmap isolated (0 1065536 65536), `lxc.tty.max = 2`, btrfs | **failed, 217/USER**, as on the maintainer's node | 2 for each try, the same lines as on the maintainer's host |
+| P1 9682, P2 9683 | Proxmox | unprivileged, nesting | active | not applicable |
+
+On H2, a drop-in with `DynamicUser=no`, `User=_anubis`,
+`Group=_anubis` (and the user made with `adduser --system`) started
+Anubis at once. A full reboot of u-wp-bw with that drop-in gave 0
+denials, `systemctl is-system-running` "running", and 0 failed units.
+So all 332 lines on the maintainer's host come from the restart loop of
+Anubis (2 lines for each try every 5 s).
+
+systemd keeps the UIDs of dynamic users in a pair of unix datagram
+sockets and locks them with `lockf()`. On kernel 6.1, AppArmor checks
+that lock as `file_lock` on a unix socket, and the profile that Incus
+writes does not allow it. On kernel 6.12 the same profile does not
+refuse it.
+
+Each systemd setting alone, with `systemd-run --wait -p X /bin/true` in
+u-wp-bw (H2) and u-wp-iso (H1):
+
+| Setting | H2 (kernel 6.1) | H1 (kernel 6.12) |
+| --- | --- | --- |
+| `DynamicUser=yes` | **fails, 217/USER**, 2 denials | works |
+| `PrivateNetwork=yes` | starts, 2 denials, **no new network namespace** (the same as PID 1) | works |
+| `PrivateIPC=yes` | starts, 2 denials, **no new IPC namespace** | works |
+| `NetworkNamespacePath=/proc/1/ns/net` | **fails, 225/NETWORK**, 2 denials | works |
+| `PrivateUsers=yes`, `LoadCredential=`, `PrivateTmp=yes`, `ProtectHostname=yes`, `ProcSubset=pid`, `ProtectProc=invisible`, `PrivateDevices=yes`, `RestrictNamespaces=yes`, `PrivateMounts=yes`, `BindReadOnlyPaths=`, `User=nobody`, `RemoveIPC=yes` | works, 0 denials | works |
+
+## The units of the Keel images
+
+The systemd units of the 11 published images (stable and testing,
+latest revisions), read from the tarballs:
+
+- `DynamicUser=yes`: `anubis@.service` (Keel) and `capsule@.service`
+  (Debian's systemd). No image enables `capsule@.service`.
+- `PrivateNetwork=yes`: `systemd-localed`, `systemd-hostnamed` and
+  `fstrim` of Debian. They start on demand and work without the
+  namespace.
+- keel writes more units with `DynamicUser=yes` at run time: the
+  relay of `network.access` and the listeners that `systemd-run`
+  starts (keel issue 455).
+
+## The first boot on Incus with its defaults
+
+An Incus container with no `raw.lxc` has no `/dev/tty1`.
+`inithooks.service` failed at once (208/STDIN) and the first boot did
+not run (u-wp-dir, H1). This is also Keel-Linux/tracker#62. inithooks
+2.3.6+keel44 (inithooks issue 77, pull request 78) runs the first boot
+on `/dev/console` when there is no `/dev/tty1`. Test on H1, container
+u-wp-tty, Incus defaults: keel43 failed as before; after `dpkg -i` of
+keel44 and a restart, the preseeded first boot completed
+(`RUN_FIRSTBOOT=false`, "Inithooks run completed"),
+`systemctl is-system-running` "running", 0 failed units, and
+confconsole showed on `incus console`.
+
+## The apply and the diff (keel issue 456)
+
+On u-wp-bw (H2), before the fix of Anubis:
+
+1. `keel spec apply --system` with Anubis enabled: exit 16, "start
+   anubis@keel.service: failed", the state hook and its record skipped.
+   This is correct.
+2. `keel diff`: "overlays.anubis: same (enabled)", "no drift". This is
+   the defect: the unit was "activating" (the restart loop) and the
+   record `/var/lib/keel/overlays/anubis` was not there.
+3. After the static-user drop-in, the next `keel spec apply --system`
+   ran the hook of Keel Web and wrote the record (2 changes, 0 failed):
+   `default-anubis` in place. So the next apply tries the hook again.
+
+## The fixed packages
+
+| Package | Version | From | sha256 of the published file | Suite |
+| --- | --- | --- | --- | --- |
+| `anubis` | 1.27.0-0+keel5 | Keel-Linux/anubis PR 10, merge `28b619cb` | `1ec9d1f05e5ca0bb7b8facedce48b7206c1a1d701ad77af1960bf6cd8166dae0` | `trixie-testing` (apt PR 165) |
+| `inithooks` | 2.3.6+keel44 | Keel-Linux/inithooks PR 78, merge `76459bf` | `2e6234b6ff2f07ba0571c563d721064fef39e1ff7fd61d06554bb4a67b6a4edc` | `trixie-testing` (apt PR 161) |
+
+The build host built both with `bin/build-package`. `gpgv` on
+`dists/trixie-testing/InRelease`: a good signature from the archive key
+and from the testing key. `bin/keel-publish-mirror --archive-only`:
+`verify-repo` exit 0. The file on `archive.keellinux.org` has the same
+sha256.
+
+## The real tests of the fixed packages
+
+Each node took `anubis` from `trixie-testing` with `apt-get install -t
+trixie-testing`, and then `trixie-testing` was turned off again. The
+check after the upgrade: the unit, the user of the process, the state
+and cache directories, a marker file in the state directory, the sha256
+of `/etc/anubis/keel.key`, `keel spec apply --system`, `keel diff`, the
+site of nginx, a browser user agent (gets the challenge), `GPTBot`
+(denied), and the new WARN text.
+
+| Node | Before | Result |
+| --- | --- | --- |
+| u-wp-dir, H1 | keel4, `DynamicUser`, active | PASS. systemd moved `/var/lib/private/anubis/keel` back to `/var/lib/anubis/keel`, owner `_anubis`, mode 0700. Marker and key not changed. Apply 0 changes, diff no drift. With inithooks keel44 and a restart: "running", 0 failed units, 0 denials |
+| u-wp-bw, H2 | the maintainer's state: keel4 and a drop-in by hand with `User=_anubis` | PASS. Then the drop-in was removed: the unit stays active as `_anubis` (`DynamicUser=no` from the package). After a restart: "running", diff no drift, 0 denials in 60 s |
+| u-wp-bw2, H2 | the loop: keel4, "activating", apply exit 16, no front | PASS (the same version, from PR 10 before the merge). The next apply: 2 changes, 0 failed, the hook ran, the record written, `default-anubis` in place, diff no drift |
+| u-wp-bw3, H2 | a new node, with the options of the maintainer's node | PASS. keel5 before the overlay. Apply 13 changes, 0 failed, front in place, diff no drift, "running", 0 denials |
+| u-wp-tty, H1 | Anubis overlay disabled | PASS. keel5 installed; the unit stays disabled and inactive, no process, `keel-default` site, diff no drift |
+| CT 9682, P1 | keel4, `DynamicUser`, active | PASS, as u-wp-dir. inithooks keel44 installed |
+| CT 9683, P2 | keel4, `DynamicUser`, active | PASS, as u-wp-dir. `keel diff` exit 14 comes from the preseed of this CT (IPv6 by DHCP against SLAAC); it was the same before the upgrade |
+
+The upgrade test of decision 0090 on the published images is in the
+evidence of the integrated gate of keel 0.23.177.
+
+## Open items
+
+<!-- filled at the end -->
