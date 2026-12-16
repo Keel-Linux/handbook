@@ -99,3 +99,19 @@ to the site name.
   as an existing node does.
 - ntfy notice (0085) is not built. The executor uses syslog and a mail
   to root.
+
+## Node 9705 (BR2), no lost writes (keel-wordpress PR 65)
+
+A new container from the published 19.0-26 image on BR2 (BR1 was frozen
+for the integrated gate of keel), with the files of PR 65 and `--setup`.
+
+| Test | Result |
+| --- | --- |
+| `--setup` | the lock `/var/lib/keel-wordpress/cron.lock` (0644 root) is made. `php -l` of the must-use plugin passes |
+| `wp cron event run --due-now` as www-data with the hold in place | refused: "Keel updates the WordPress core now; the scheduled tasks wait." (rc 1). The due event stays and runs after the hold ends |
+| The line of `/etc/cron.d/wordpress-cron` with the hold in place | does not run (rc 1, no output, so no mail) |
+| Panel request 7.1.4 to 7.1.5 under the real unit, with a wp-cli process of www-data busy for about 25 s | the download ran while the site was up (19:39:34). The copy of the database waited until the busy process ended (19:39:49). State `done` |
+| SSH update 7.1.5 to 7.2 with a write to the database injected after `update-db` (the verification fails) | state `held`. Front page and wp-admin 503, the cron hold and the held mark stay, the write is kept. `--minor` does nothing (rc 0). SSH is told to run `--held-restore` or `--held-keep` |
+| `--held-keep` | state `kept`, front page 200, no hold, the write is still there |
+| A second held update, then `--held-restore` | state `restored`, WordPress 7.1.5, the injected write is gone (as the message says), checksums pass, no `.maintenance`, no hold, core all root |
+| Panel request with the verification failing and no other write | state `restored`. The unit: `Result=success`, exit 0, not failed. No failed unit, no EPERM |
