@@ -82,8 +82,8 @@ there it is an extra protection, and the unit starts without it.
 | Package | Unit | Before | After |
 | --- | --- | --- | --- |
 | `anubis` 1.27.0-0+keel5 | `anubis@.service` | `DynamicUser=yes` | `User=_anubis`, `RemoveIPC=yes`, state and cache directories 0700 |
-| `keel` (keel issue 455) | the relay of `network.access` (`keel-access-relay-<port>.service`, written by `keel spec apply`) | `DynamicUser=yes` | `User=_keel-relay` |
-| `keel` (keel issue 455) | the transient units that `systemd-run` starts: `keel-mesh-listen@`, `keel-access-listen@`, `keel-mesh-members-listen`, `keel-vip-control` | `DynamicUser=yes` | `User=_keel-invite`, `_keel-members`, `_keel-vip`; the process sets `no_new_privs` and is not dumpable |
+| `keel` 0.23.177 (keel pull request 457) | the relay of `network.access` (`keel-access-relay-<port>.service`, written by `keel spec apply`) | `DynamicUser=yes` | `User=_keel-relay` |
+| `keel` 0.23.177 (keel pull request 457) | the transient units that `systemd-run` starts: `keel-mesh-listen@`, `keel-access-listen@`, `keel-mesh-members-listen`, `keel-vip-control` | `DynamicUser=yes` | `User=_keel-invite`, `_keel-members`, `_keel-vip`; the process sets `no_new_privs` and is not dumpable |
 | `inithooks` 2.3.6+keel44 | `inithooks.service` | `TTYPath=/dev/tty1` only | on `/dev/console` in a container that has no `/dev/tty1` (inithooks issue 77) |
 
 The users of keel are named in keel's `debian/postinst`. A relay unit
@@ -100,7 +100,8 @@ A first boot runs before any upgrade. An Incus container made from an
 image of release 2026-12-08 or older stops at the first boot when it has
 no `/dev/tty1`. Give it `raw.lxc: lxc.tty.max = 2`, or use an image that
 has `inithooks` 2.3.6+keel44 or later. On a running node, `apt upgrade`
-from `trixie` brings the fixed `anubis` and `keel`.
+brings `anubis` 1.27.0-0+keel5 and keel 0.23.177 or later when they
+are in the suite that the node follows.
 
 ## Not changed
 

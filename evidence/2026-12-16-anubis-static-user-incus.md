@@ -14,8 +14,9 @@ dynamic user, and every `DynamicUser=yes` unit fails with 217/USER.
 `anubis` 1.27.0-0+keel5 runs as the static user `_anubis` and starts
 there; the upgrade keeps the state and the key on Incus and on Proxmox.
 keel 0.23.177 removes `DynamicUser=` from the units keel writes (keel
-pull request 457), and `keel diff` now reports a failed overlay (keel
-issue 456).
+pull request 457): its invite listener starts on that host, and
+`keel diff` reports the failed overlay and its missing hook record
+(keel issue 456).
 
 ## The defect
 
@@ -152,11 +153,41 @@ site of nginx, a browser user agent (gets the challenge), `GPTBot`
 | --- | --- | --- |
 | u-wp-dir, H1 | keel4, `DynamicUser`, active | PASS. systemd moved `/var/lib/private/anubis/keel` back to `/var/lib/anubis/keel`, owner `_anubis`, mode 0700. Marker and key not changed. Apply 0 changes, diff no drift. With inithooks keel44 and a restart: "running", 0 failed units, 0 denials |
 | u-wp-bw, H2 | the maintainer's state: keel4 and a drop-in by hand with `User=_anubis` | PASS. Then the drop-in was removed: the unit stays active as `_anubis` (`DynamicUser=no` from the package). After a restart: "running", diff no drift, 0 denials in 60 s |
-| u-wp-bw2, H2 | the loop: keel4, "activating", apply exit 16, no front | PASS (the same version, from PR 10 before the merge). The next apply: 2 changes, 0 failed, the hook ran, the record written, `default-anubis` in place, diff no drift |
+| u-wp-bw2, H2 | the loop: keel4, "activating", apply exit 16, no front | PASS with the build of PR 10 before the merge (the same tree, not the published file). The next apply: 2 changes, 0 failed, the hook ran, the record written, `default-anubis` in place, diff no drift. u-wp-bw4 below repeats this with the published file |
 | u-wp-bw3, H2 | a new node, with the options of the maintainer's node | PASS. keel5 before the overlay. Apply 13 changes, 0 failed, front in place, diff no drift, "running", 0 denials |
 | u-wp-tty, H1 | Anubis overlay disabled | PASS. keel5 installed; the unit stays disabled and inactive, no process, `keel-default` site, diff no drift |
 | CT 9682, P1 | keel4, `DynamicUser`, active | PASS, as u-wp-dir. inithooks keel44 installed |
 | CT 9683, P2 | keel4, `DynamicUser`, active | PASS, as u-wp-dir. `keel diff` exit 14 comes from the preseed of this CT (IPv6 by DHCP against SLAAC); it was the same before the upgrade |
+
+### keel 0.23.177 on the Debian 12 Incus host
+
+The file of the gate (built on the build host from `ffa5e74`, sha256
+`e9c49d8252e1ecc4022b1548e8521a81cbe874c09be2e30523389df19677cd23`),
+installed with `dpkg -i`, in a new container u-wp-bw4 with the options
+of the maintainer's node:
+
+1. keel 0.23.173 and anubis keel4, Anubis enabled: apply exit 16,
+   217/USER, the unit "activating". `keel diff`: "no drift" (the
+   defect of keel issue 456).
+2. `dpkg -i` keel 0.23.177: the 4 users are made. `keel diff` exit 14:
+   `overlays.anubis: drift (declared enabled, observed ... enabled and
+   activating)` and `overlays.anubis.hooks: drift (... no record ...:
+   the hooks never passed; keel spec apply --system runs the hooks)`.
+   Apply exit 16 again; the hook is skipped and not recorded.
+3. anubis keel5 from `trixie-testing`: the unit is active as
+   `_anubis`. Apply: 2 changes, 0 failed (the hook ran, the record
+   written). `keel diff`: `overlays.anubis.hooks: same`, no drift.
+   `default-anubis` in place, "running", GPTBot denied.
+
+keel issue 455, `keel access invite` (it starts the listener
+`keel-access-listen@<id>`):
+
+| Node | keel | Listener |
+| --- | --- | --- |
+| u-wp-bw3 | 0.23.173 | fails, 217/USER, "Failed at step USER" |
+| u-wp-bw4 | 0.23.177 | active, `User=_keel-invite`, process user `_keel-invite`, `NoNewPrivs: 1`, 0 new AppArmor denials |
+
+The invites were cancelled after the test.
 
 The upgrade test of decision 0090 on the published images is in the
 evidence of the integrated gate of keel 0.23.177.
