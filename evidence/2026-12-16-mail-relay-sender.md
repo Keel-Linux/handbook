@@ -244,6 +244,62 @@ X-Original-To: person@example.org
 To: person@example.org
 ```
 
+## 8. Upgrade test (decision 0090) on the 12 images of stable 2026-12-08
+
+Date: 2026-12-16, 16:48 to 18:16. The harness of the 0090 test of keel
+0.23.173 (G2), on CTs 9713 to 9718 of the BR1 test VM, 3 nodes at a time.
+
+The candidate set: keel 0.23.176 built from keel pull request 454 at
+`3bfeddd` (SHA-256 `5dfcac51...1bf8`) and confconsole 2.2.3+keel31 built
+from confconsole pull request 51 at `e22d29f` (SHA-256 `21aab439...a5a1a`).
+Stages: A as made, B `apt-get upgrade` from trixie (keel 0.23.173), C the
+candidate set only, E an attended `keel spec apply --system`, F after a
+reboot.
+
+| Image | Contract checks at A, B, C, E, F | Upgrade checks | Failed units |
+| --- | --- | --- | --- |
+| core 19.0-17 | 11 pass | pass | 0 |
+| web 19.0-17 | 15 pass | pass | 0 |
+| lnmp 19.0-10 | 21 pass | pass | 0 |
+| lnpp 19.0-13 | 16 pass | pass | 0 |
+| laravel 19.0-11 | 24 pass | pass | 0 |
+| ntfy 19.0-10 | 28 pass | pass | 0 |
+| mariadb 19.0-15 | 14 pass | pass | 0 |
+| postgresql 19.0-13 | 11 pass | pass | 0 |
+| redis 19.0-16 | 18 pass | pass | 0 |
+| wordpress 19.0-26 | 15 pass, 1 fail | pass | 0 |
+| odoo 19.0-22 | 20 pass | pass | 0 |
+| nodebb 19.0-12 | 21 pass | pass | 0 |
+
+The WordPress fail is `proof2.db.mysql` at each stage, A included. It
+is the same in the 0090 test of keel 0.23.173: the check logs in as
+`admin` with the secret of the database user. It is not a result of
+this change.
+
+On the WordPress node, the old screen set port 465 before stage C, and
+one message waited (`smtp_tls_security_level = may`, no wrappermode,
+`myhostname = ut-wp`). After stage C (the install of the candidate set,
+no apply):
+
+```
+smtp_tls_security_level = encrypt
+smtp_tls_wrappermode = yes
+smtp_sasl_password_maps = hash:/etc/postfix/keel_relay_passwd
+sender_canonical_maps = regexp:/etc/postfix/keel_sender_canonical
+myhostname = ut-wp.example.org
+-rw------- keel_relay_passwd, keel_relay_passwd.db; sasl_passwd removed
+Mail queue is empty
+9B82840141: to=<test@relay.test>, relay=...:465, delay=97, ... status=sent
+mail test exit=0
+mail check exit=0
+```
+
+The message that waited went out after the upgrade, with the password
+that the old screen wrote.
+
+This test is not the integrated gate of keel. keel goes to an APT suite
+only after that gate (rule of 2026-12-09).
+
 ## Not tested here
 
 - A real authenticated relay on the internet: none was available.
