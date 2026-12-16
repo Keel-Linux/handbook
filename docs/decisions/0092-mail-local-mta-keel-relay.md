@@ -340,6 +340,20 @@ into `To: sender@relay.test`. The message then went to the wrong
 mailbox. `sender_canonical_maps` with the class `envelope_sender`
 changes only the envelope sender.
 
+The same map was given to the maintainer as a quick fix on the real
+node. The Postfix log there showed the correct `to=` address, but the
+`RCPT TO` that went to the relay was the `send_as` address: a password
+reset for a Gmail address went to the `send_as` mailbox. The log of the
+node does not show this. Only the relay sees it (`X-Original-To`).
+Thus keel removes `smtp_generic_maps` from `main.cf` with each `mail`
+section (a relay or `skip`), and at upgrade (`keel mail adopt`). The
+real test repeats the quick fix and reads `X-Original-To` on the relay
+before and after.
+
+The map of `send_as` matches each envelope sender. This is correct
+because Postfix on a node listens only on the loopback address
+(section 2 of this note): each sender is a local program.
+
 ### 3. The rewrite keeps the identity of the sender
 
 The maintainer asked if a rewrite hides the problem. It does not, for

@@ -22,6 +22,7 @@ built from keel pull request 454 and confconsole pull request 51.
 | A relay with no STARTTLS | **PASS**: the screen saves nothing and sends no password; keel holds the message and sends no AUTH |
 | `keel mail test`, `keel mail check`, `keel mail flush` | **PASS** |
 | `keel diff` | **PASS**: no drift after a save; a change by hand is drift, and apply corrects it |
+| The recipient on the wire | **PASS**: unchanged with the sender rewrite; the `smtp_generic_maps` quick fix of the field changed it, and keel removes that map |
 
 ## The test setup
 
@@ -210,6 +211,38 @@ mail.relay.tls drift encrypt may
 
 `keel spec apply --system-only` wrote `smtp_tls_security_level` back to
 `encrypt`.
+
+## 7. The recipient on the wire (CT 9712)
+
+The test relay writes the `RCPT TO` that it received into
+`X-Original-To`. That header shows the recipient on the wire, which the
+log of the node does not show.
+
+With `send_as` (sender rewrite on), a message to `person@example.org`
+with a Cc to `other@relay.test`:
+
+```
+X-Original-To: other@relay.test
+X-Original-To: person@example.org
+From: "WordPress (wordpress@m-wp-b.example.org)" <sender@relay.test>
+```
+
+The quick fix of the field, `smtp_generic_maps = regexp:` with `/.*/
+sender@relay.test`, set by hand. The log of the node showed
+`to=<person@example.org> ... status=sent`, but the relay got:
+
+```
+X-Original-To: sender@relay.test
+To: sender@relay.test
+```
+
+After the install of keel 0.23.176 and an apply:
+
+```
+mail.relay: write /etc/postfix/main.cf: smtp_generic_maps (mode 0644): done
+X-Original-To: person@example.org
+To: person@example.org
+```
 
 ## Not tested here
 
