@@ -257,3 +257,190 @@ evidence file (0053):
     `/proc/*/cmdline` during the apply finds no password.
 11. Each application of the table above sends one message (a password
     reset or a registration) that arrives at the smart-host.
+
+## Amendment 2026-12-16: port 465, the sender address, the host name and the result on the screen
+
+Status: **decided 2026-12-16** by the coordinator of the program, after
+defects on a real WordPress node of the maintainer. The maintainer asked
+if a rewrite of each sender hides the problem. Item 3 of this amendment
+gives the answer. The test of the mechanism is in
+`evidence/2026-12-16-mail-relay-sender.md`.
+
+### What happened
+
+The maintainer set a relay with the present screen. Postfix got
+`relayhost = [mail.autonomia.lat]:465`, SASL, and
+`smtp_tls_security_level = may`. The result:
+
+1. Port 465: Postfix kept each message in the queue. Its log said:
+   "SMTPS wrappermode (TCP port 465) requires smtp_tls_wrappermode = yes
+   and smtp_tls_security_level = encrypt". The script does not know port
+   465.
+2. Port 587: the relay refused each message at `MAIL FROM` with
+   "501 5.5.4 You are not allowed to send from this address". The
+   senders were `root@HOST` and `www-data@HOST` with no domain, and
+   `wordpress@DOMAIN` from WordPress. Most relays with a login accept
+   only the address of that login.
+3. `may` with a password sends the password in clear text when a man in
+   the middle removes STARTTLS. Section 4 already refuses this, but the
+   screen of today writes it.
+4. Before the relay, Gmail refused direct delivery with DMARC 5.7.26.
+   This is expected. A relay is the fix.
+
+We made the same defects again on BR1 with a test relay that has the
+same sender rule: CT 9710 with WordPress 19.0-26, and CT 9711 with
+Postfix, Dovecot SASL and `reject_sender_login_mismatch`.
+
+### 1. Port 465
+
+When `port` is 465, keel writes `smtp_tls_wrappermode = yes`. Port 465
+starts TLS before SMTP, so validation refuses `tls: may` with port 465.
+With each other port, keel removes `smtp_tls_wrappermode`. A relay with
+a password always has `tls` `verify` or `encrypt`, as section 3 says.
+The screen offers `verify` first, and `encrypt` for a relay with its own
+certificate.
+
+### 2. The sender address: rewrite only when the relay needs it
+
+A new optional key `mail.relay.send_as` holds one email address. When
+the key is present, keel rewrites the sender of each message that leaves
+the node. When the key is absent, keel rewrites nothing, and each
+application sends with its own address.
+
+```yaml
+mail:
+  relay:
+    host: smtp.example.org
+    port: 587
+    user: keel@example.org
+    password: {file: /etc/keel/secrets/mail_relay_password}
+    tls: verify
+    send_as: keel@example.org     # optional
+```
+
+The screen finds out if the key is necessary. At save, it logs in to the
+relay and sends `MAIL FROM` with the address of the application, for
+example `wordpress@DOMAIN`, then `RCPT TO`, then `RSET`. It sends no
+message. If the relay accepts the address, the screen writes no
+`send_as`. If the relay refuses it, the screen writes `send_as`. The
+default of `send_as` is the login when the login is an email address.
+
+With `send_as`, keel writes these Postfix settings:
+
+| Setting | Value | What it does |
+|---|---|---|
+| `sender_canonical_maps` | `regexp:/etc/postfix/keel_sender_canonical` | the envelope sender of each message becomes `send_as` |
+| `sender_canonical_classes` | `envelope_sender` | the map does not change a header |
+| `smtp_header_checks` | `regexp:/etc/postfix/keel_from_header` | the `From:` header becomes `send_as` when the message leaves the node |
+
+The coordinator first named `smtp_generic_maps`. We do not use it. That
+map changes recipient addresses as well as sender addresses. In the
+test, a map that matched each address changed `To: test@relay.test`
+into `To: sender@relay.test`. The message then went to the wrong
+mailbox. `sender_canonical_maps` with the class `envelope_sender`
+changes only the envelope sender.
+
+### 3. The rewrite keeps the identity of the sender
+
+The maintainer asked if a rewrite hides the problem. It does not, for
+3 reasons:
+
+- The rewrite happens only when the relay refuses the address of the
+  application. The screen shows this result at save.
+- The `From:` header keeps the old address in the display name:
+  `"WordPress (wordpress@DOMAIN)" <send_as>`. DMARC checks only the
+  domain of the address between `<` and `>`, so the display name does
+  not change the DMARC result.
+- keel does not change `Reply-To:`, `To:` or `Cc:`. An application that
+  sets `Reply-To:` keeps it.
+
+We did not add `Reply-To:` when the application sets none. Postfix
+cannot add a header only when another header is absent. A header that
+only keel reads, such as `X-Keel-Original-Sender`, is not visible to the
+person who reads the message. The display name is visible in each mail
+program. Tested forms of `From:`: a quoted name, a name with no quotes,
+an encoded name (RFC 2047), an address with no name, and no `From:`.
+
+### 4. The host name of the mail
+
+When the spec has a `mail` section, keel sets `myhostname` to
+`instance.fqdn`. If the spec has no `instance.fqdn`, keel uses
+`app.domain` when it holds a dot. keel also sets
+`myorigin = $myhostname`. An address with no domain, such as `root`,
+then gets this name, not the short host name. The Debian
+`mydestination` holds `$myhostname`, so mail to `root` stays on the
+node. The alias of `root` then sends it to the address in
+`security.alerts`, which section 5.3 below covers. This answers question
+3 of this note for the nodes with a `mail` section.
+
+### 5. Nothing hides a failure
+
+1. After save, the screen runs `keel mail test`. The command sends one
+   message to `127.0.0.1:25`, reads the queue ID from the reply, and
+   waits for the `status=` line of Postfix for that ID. The screen shows
+   the line: `sent`, `deferred` or `bounced`, with the reason of the
+   relay.
+2. If messages wait in the queue, the screen tells how many and offers
+   to send them now with `keel mail flush`. The command runs
+   `postsuper -r ALL` and then `postqueue -f`. `postsuper -r` puts each
+   message through the rewrite again: a message queued before a change
+   of `send_as` otherwise keeps the old sender, which the relay refuses
+   (found in the real test).
+3. System mail goes to a person. If `security.alerts` is `skip` or
+   absent, the screen asks for an address, with `app.email` as the
+   default, and writes `security.alerts`. keel then writes the alias of
+   `root` (section `security` of the spec).
+4. keel writes `notify_classes = bounce, resource, software`. Postfix
+   then sends a copy of each bounce to `postmaster`, which is an alias
+   of `root`.
+5. When the monitor is on and the spec declares a relay, monit runs
+   `keel mail check` each cycle. The command fails when a message waits
+   in a queue for more than 15 minutes. Each queue counts: a relay that
+   does not answer holds a message in `active`, not in `deferred`
+   (found in the real test). monit then runs
+   `keel notify` with the check `mail`, which goes to each channel of
+   `monitor.notify`, ntfy included. A deferred message cannot go out
+   through the relay that fails, so an alert by mail alone is not
+   sufficient.
+6. `keel diff` compares the `mail` section with Postfix. A relay that a
+   person sets by hand is drift.
+
+### 6. An absent `mail` section leaves Postfix alone
+
+Section 3 said that with no `mail` section Postfix does direct delivery.
+That rule removes the relay of each node that the old screen set, at
+the first apply after the upgrade. We change the rule:
+
+- With no `mail` section, `keel spec apply` does not change Postfix.
+  `keel diff` shows the relay that it finds as a field that the spec
+  does not declare.
+- `mail: {relay: skip}` means direct delivery. keel then removes the
+  relay settings, the password map and its `.db`.
+
+### 7. A node with a relay from the old screen
+
+The old screen wrote `/etc/postfix/sasl_passwd` and `may`. The upgrade
+of keel runs `keel mail adopt` once:
+
+1. It reads `relayhost` and the login and the password from
+   `sasl_passwd`.
+2. It writes the same relay as keel writes for a `mail` section with
+   `tls: encrypt`, port 465 included. It does not use `verify`, because
+   the certificate of an old relay may not pass the check.
+3. If the login is an email address, it sets `send_as` to the login.
+   The upgrade cannot test the relay, so it uses the value that each
+   relay with a login accepts.
+4. It writes the password to `/etc/postfix/keel_relay_passwd` (0600),
+   and removes `sasl_passwd` and `sasl_passwd.db`.
+
+The password is not lost. The spec does not change at the upgrade. At
+the next save, the screen shows the relay that it found. An empty
+password field keeps the password that Postfix has. The screen then
+writes the `mail` section and the secret file.
+
+### 8. Not in this amendment
+
+- Item 6 of the decision (the replica gets the same relay) is not
+  built. Each node of a pair gets the relay from its own spec. The
+  screen must run on each node.
+- Inbound mail stays out, as note 0100 says.
