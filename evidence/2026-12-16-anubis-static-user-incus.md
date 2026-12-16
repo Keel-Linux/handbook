@@ -8,7 +8,14 @@ shown.
 
 ## Verdict
 
-<!-- filled at the end -->
+**PASS.** The cause is found and reproduced: on a Debian 12 Incus host
+(kernel 6.1), AppArmor refuses the lock that systemd takes for a
+dynamic user, and every `DynamicUser=yes` unit fails with 217/USER.
+`anubis` 1.27.0-0+keel5 runs as the static user `_anubis` and starts
+there; the upgrade keeps the state and the key on Incus and on Proxmox.
+keel 0.23.177 removes `DynamicUser=` from the units keel writes (keel
+pull request 457), and `keel diff` now reports a failed overlay (keel
+issue 456).
 
 ## The defect
 
@@ -156,4 +163,11 @@ evidence of the integrated gate of keel 0.23.177.
 
 ## Open items
 
-<!-- filled at the end -->
+- The published images still have `inithooks` keel43 and `anubis`
+  keel4. An image round brings the fixed packages into the images.
+- Keel-Linux/.github issue 84: `firstboot.no-fatal` passes when the log
+  is not there.
+- Keel-Linux/inithooks issue 79: the mesh invite shows in the console
+  log of Incus.
+- On a Debian 12 Incus host, `PrivateNetwork=` and `PrivateIPC=` give no
+  namespace and no error (see the table above).
