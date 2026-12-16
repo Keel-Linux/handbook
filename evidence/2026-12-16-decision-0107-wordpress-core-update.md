@@ -26,10 +26,14 @@ primary while the replica follows.
   by `keel-commission` (cloud_simple): 9702 on BR1 (primary) and 9703 on
   BR2 (replica). The commission of the pair passed before the test
   (`keel-commission: PASS`, all cross-site cases).
-- Two code states were tested. The node 9700 had the first state (commit
-  `f7f788b` and `bd00c3d`). The pair had the final state, after the
-  security review (unit hardening, download first, dump in maintenance,
-  web user in its own session).
+- Several code states of `keel-wordpress` were tested; each table row
+  names its state when it matters. The node 9700 had `f7f788b` plus
+  `bd00c3d`, and later rows the fixes of the security review before
+  `c5496dd`. The pair had `5e3d638` (hardened units, web user in its own
+  session) for the setup, the update of the primary and the follow of
+  the replica, and `d50c76e` (the merged state of PR 58: download first,
+  dump in maintenance, state `stopped`) for the injected failure. The
+  node 9704 had the merged master `080dcd8` and then the branch of PR 61.
 
 ## Node 9700, existing node, single
 
@@ -42,7 +46,7 @@ primary while the replica follows.
 | Panel POST of `7.2;id` | HTTP 400 from the must-use plugin, no request file |
 | Request with 5 fields, written by www-data | refused: "four fields" |
 | Request as a link to `/etc/shadow`, by www-data | refused: "not a regular file". Nothing of the file in the status |
-| Request as a directory with a subdirectory, by www-data | refused and removed. The path unit stays active, no loop |
+| Request as a directory with a subdirectory, by www-data (fixes of the review, before `c5496dd`) | refused and removed. The path unit stays active, no loop |
 | www-data access | cannot list the requests, cannot write the status, cannot read `work` |
 | Minor release by the unit of the daily timer (`systemctl start keel-wordpress-update-minor.service`) | 7.1.4 to 7.1.5. Checksums pass, `keel_core_version` 7.1.5, syslog entry and a mail to root, owners correct, front page 200 |
 | Plugins from wp-admin (WordPress keeps these updates) | install of hello-dolly: success. Update of classic-editor 1.6.3 to 1.7.0: success. Auto-update toggle on duplicate-post 4.4, then the system cron of the web user applied 4.7. pt_BR core language installed |
@@ -51,7 +55,6 @@ primary while the replica follows.
 | SSH: `keel-wordpress-update` | "WordPress 7.2 is the latest release", rc 0 |
 | SSH: `keel-wordpress-update 7.0.9` | refused, rc 1 |
 | SSH as www-data | "must run as root" |
-| A `timeout` of 3 s on a www-data process from a unit with the final capability set | the process is killed (rc 124), nothing stays |
 
 ## Pair 9702 (primary, BR1) and 9703 (replica, BR2), final code
 
@@ -60,9 +63,33 @@ primary while the replica follows.
 | `--setup` on both | rc 0. 9702 has `read_only` 0, 9703 has `read_only` 1 and `role=replica` |
 | A request on the replica (written by www-data) | refused: "This node is the replica of a cloud pair. Update WordPress on the primary node; the replica takes the same version by itself." No file changed |
 | The panel of the replica | the login page says "This node is the replica of a cloud pair. Its database is read only, so a login cannot be recorded here. Log in on the primary node." So no plugin install or update can start on the replica |
-| Update from the panel of the primary, 7.1.4 to 7.2 | state `done`, `db_version` 61833 to 64486, `keel_core_version` 7.2, checksums pass. Run under the hardened unit (`NoNewPrivileges`, `SystemCallFilter=@system-service`, `ProtectProc=invisible`), no EPERM in the journal |
-| The replica follows (its timer, 10 minutes) | at 16:01 the follow unit read `keel_core_version` 7.2 from the replicated database and installed 7.2. Checksums pass, core owned by root, front page 200, status `done` (source `follow`) |
-| Reinstall request of 7.2 from the panel of the primary, with the checksum failure injected | state `restored`: "WordPress 7.2 runs again". Checksums pass, `db_version` 64486, no `.maintenance`, front page 200. The replica: IO and SQL threads run, `db_version` 64486, no SQL error. The service ends `failed` (exit 1), the path unit stays active |
+| Update from the panel of the primary, 7.1.4 to 7.2 (`5e3d638`) | state `done`, `db_version` 61833 to 64486, `keel_core_version` 7.2, checksums pass. Run under the hardened unit (`NoNewPrivileges`, `SystemCallFilter=@system-service`, `ProtectProc=invisible`), no EPERM in the journal |
+| The replica follows (its timer, 10 minutes; `5e3d638`) | at 16:01 the follow unit read `keel_core_version` 7.2 from the replicated database and installed 7.2. Checksums pass, core owned by root, front page 200, status `done` (source `follow`) |
+| Reinstall request of 7.2 from the panel of the primary, with the checksum failure injected (`d50c76e`) | state `restored`: "WordPress 7.2 runs again". Checksums pass, `db_version` 64486, no `.maintenance`, front page 200. The replica: IO and SQL threads run, `db_version` 64486, no SQL error. The service ends `failed` (exit 1), the path unit stays active |
+
+## Node 9704, existing node where the old command ran
+
+A new container from the published 19.0-26 image, on BR1.
+
+| Test | Result |
+| --- | --- |
+| Plugin update from wp-admin (classic-editor 1.6.3 to 1.7.0), then the old command over SSH (`keel-wordpress-update` of 19.0-26) | the old command updated the core to 7.2 and gave `wp-content/upgrade-temp-backup` and `upgrade-temp-backup/plugins` to root |
+| Plugin update from wp-admin after that (duplicate-post 4.4) | **fails**: `fs_temp_backup_move`, "Could not move the old version to the upgrade-temp-backup directory". This is a defect of the old command on existing nodes |
+| Files of merged master `080dcd8`, `--setup` | the two directories stay root's; the plugin update still fails. `--setup` of PR 58 does not repair this |
+| Files of PR 61, `--setup` | the root entries are removed, the directory is the web user's. The plugin update from wp-admin works: duplicate-post 4.4 to 4.7 |
+| Request from the panel with `api.wordpress.org` blocked (PR 61) | state `stopped`: "cannot read the releases of WordPress ... Nothing was changed." The notice of wp-admin shows it. The path unit stays active |
+| Reinstall request of 7.2 from the panel (PR 61) | state `done`, checksums pass |
+| Core put back to 7.1.5, then `keel-wordpress-update` over SSH (PR 61) | 7.1.5 to 7.2, state `done`, checksums pass, core all root, front page 200; a plugin install from wp-admin works after it |
+| Time limit of the web user's wp-cli: a transient unit with the properties of the units runs `timeout -k 3 3 runuser -u www-data -- env -i ... setsid -w sleep 40`; the process is looked for from outside the unit | with `CAP_KILL` in the bounding set (as the units have): killed. Without `CAP_KILL`: the www-data process stays. So the units need `CAP_KILL`, and they have it |
+
+A test on 9700 (a check from inside a unit with `ProtectProc=invisible`)
+gave "killed" in both cases. It could not see the processes of the web
+user, so it proved nothing. The row above replaces it.
+
+During the test on 9704, CrowdSec banned the address of the container
+itself after the HTTP 403 answers of the test client. The ban was
+removed by hand. This is a property of the test client, which connects
+to the site name.
 
 ## Limits of this test
 
