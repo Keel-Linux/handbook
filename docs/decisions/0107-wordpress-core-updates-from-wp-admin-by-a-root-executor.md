@@ -126,9 +126,12 @@ published image 19.0-26.
 11. **Existing nodes.** The image of revision 19.0-28 has all of this. An
     older node needs the new files and then `keel-wordpress-update
     --setup`. The setup makes the directories, installs the must-use
-    plugins, removes `AUTOMATIC_UPDATER_DISABLED` from `wp-config.php`
-    and enables the units. The README of `keel-wordpress` gives the
-    steps.
+    plugins, removes `AUTOMATIC_UPDATER_DISABLED` from `wp-config.php`,
+    puts the ownership boundary back and enables the units. The old
+    command gave `wp-content/upgrade-temp-backup` to root, and then each
+    plugin update of wp-admin fails; the setup (revision 19.0-29)
+    removes what root owns there. The README of `keel-wordpress` gives
+    the steps.
 12. **The units** have no `DynamicUser` (a Keel rule). They run as root
     with `ProtectSystem=strict` and write only `/var/www`,
     `/var/lib/keel-wordpress`, the socket directory of MariaDB and the
