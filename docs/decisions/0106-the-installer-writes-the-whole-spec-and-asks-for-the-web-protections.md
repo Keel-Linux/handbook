@@ -140,8 +140,10 @@ needs a confconsole change.
      the spec leaves out, at the state that the machine has now
      (systemd, as `keel inspect` reads it). An overlay that runs no unit
      and was never applied takes the default of the mode, which is what
-     the image installed. The command adds the sections at the end of
-     the file, keeps a copy beside it (`instance.yaml.before-complete`,
+     the image installed. If the units of an overlay disagree (one
+     enabled and one not), the command does not guess: it names the
+     overlay, writes nothing, and the person declares it. The command
+     adds the sections at the end of the file, keeps a copy beside it (`instance.yaml.before-complete`,
      mode 0600), and writes no `firewall` section. `--dry-run` writes
      nothing.
    - The person then runs `keel spec apply --system --dry-run`, reads
@@ -155,10 +157,13 @@ needs a confconsole change.
 7. **After the first boot, `apply --system` reads no secret file.** The
    conf is for the first boot only. When `/etc/default/inithooks` says
    `RUN_FIRSTBOOT=false`, `apply --system` runs the system phase alone,
-   as `--system-only` does, and says so in its first line. A populated
-   conf is kept, so no secret file is read for it either. The dry run
-   checks the secret files that the same run without `--dry-run` reads,
-   and no others. So the dry run refuses what the apply refuses.
+   as `--system-only` does, and says so in its first line. It reads no
+   file of `secrets`. A populated conf is kept, so no file of `secrets`
+   is read for it either. The system phase still reads the secret files
+   of `database`, `hub`, `network` and `monitor`, so these are checked
+   before any change. The dry run checks the secret files that the same
+   run without `--dry-run` reads, and no others. So the dry run refuses
+   what the apply refuses.
 8. **A simple spec without `overlays.syncthing` is not refused.** No
    pair forms in the simple mode, so the default of the manifest is
    enough, with the warning that `keel diff` and `keel spec validate`
