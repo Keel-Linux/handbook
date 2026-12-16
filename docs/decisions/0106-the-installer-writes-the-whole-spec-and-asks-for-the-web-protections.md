@@ -102,8 +102,11 @@ needs a confconsole change.
    every overlay that the spec leaves out, keeps what the spec declares,
    and applies. It writes no `firewall.state`: the preseed did not
    choose the mode on this screen. A spec that names the appliance and
-   every overlay stays as it is. keel-init on a node with a mode is not
-   changed.
+   every overlay stays as it is. If the first boot left the step to
+   keel-init (no terminal, or ESC), it writes a mark, and keel-init asks
+   the same questions and writes the same sections. Without the mark
+   (a node in use), keel-init changes nothing: it shows the mode and
+   the commands of item 5.
 2. **The installer asks for CrowdSec, Coraza and Anubis.** In every mode
    where the column of the mode says `disabled` for one of them, the
    mode screen asks one yes or no for it. Today that is the simple
