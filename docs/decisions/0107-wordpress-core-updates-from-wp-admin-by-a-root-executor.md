@@ -107,6 +107,10 @@ published image 19.0-26.
      the button do nothing. Over SSH the administrator runs
      `keel-wordpress-update --held-restore` (put the saved copy back,
      the write is lost) or `--held-keep` (keep the site as it is).
+   A run stopped by the time limit of the unit (90 minutes) or a
+   signal after the copy is `held` too; before the copy it changes
+   nothing (`stopped`). wp-cli as the web user reads no configuration
+   file, package or `wp-cli.yml` that the web user can write.
    For systemd, a `restored` run of the units ends with success (the
    status, wp-admin and the mail say what happened), so a failed unit
    does not stay. Over SSH it ends with an error.

@@ -115,3 +115,10 @@ for the integrated gate of keel), with the files of PR 65 and `--setup`.
 | `--held-keep` | state `kept`, front page 200, no hold, the write is still there |
 | A second held update, then `--held-restore` | state `restored`, WordPress 7.1.5, the injected write is gone (as the message says), checksums pass, no `.maintenance`, no hold, core all root |
 | Panel request with the verification failing and no other write | state `restored`. The unit: `Result=success`, exit 0, not failed. No failed unit, no EPERM |
+| SSH update 7.1.5 to 7.2, `update-db` made slow, the executor sent TERM while `update-db` runs (as the time limit of the unit does) | state `held`: "The update was stopped (a time limit or a signal) after the copy of the database". Front page 503, cron hold and held mark in place |
+| `--held-restore` after that | state `restored` 7.1.5 to 7.2, "WordPress 7.1.5 runs again", checksums pass, front page 200, no hold, no `.maintenance` |
+
+During this test my test script replaced `/usr/local/bin/wp` of the
+container by a wrapper that called itself (a fault of the test, not of
+the executor). The wp-cli of the image was put back from the published
+template (same size, 7142777 bytes) before the TERM test.
