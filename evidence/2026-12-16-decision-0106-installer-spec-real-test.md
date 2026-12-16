@@ -200,6 +200,11 @@ and the 14 CTs of the 0090 test (9665 to 9669, 9671 to 9679, BR1).
   to trixie-testing in apt pull request 162. After the mirror push,
   `bin/verify-repo` from outside said: good signatures with the testing
   key, the sha256 of `Packages` matches `Release`, and the pool file has
-  that sha256. The promotion to trixie is apt pull request 164.
+  that sha256. The promotion to trixie is apt pull request 164. It waits until the
+  integrated gate puts keel 0.23.175 or later in trixie, for 2 reasons:
+  the 0090 run above used the keel build of pull request 451, not keel
+  0.23.173; and keel-init names `keel spec complete`, which keel has from
+  0.23.175. confconsole pull request 53 (2.2.3+keel32) raises the
+  dependency to keel (>= 0.23.175), and it goes to trixie with that keel.
 - keel is not published here. Pull request 451 merged as 0.23.175
   (991c8db); the integrated gate publishes keel.
