@@ -5,8 +5,8 @@ Status: **accepted by the coordinator, 2026-12-16**. The coordinator
 gave the decisions of "Decision" below as final and delegated the
 design of the upgrade path. The real tests of "What makes it accepted"
 go in `evidence/2026-12-16-decision-0106-installer-spec-real-test.md`.
-The code is keel pull request 451 (0.23.174) and confconsole pull
-request 50 (2.2.3+keel30).
+The code is keel pull request 451 (0.23.175) and confconsole pull
+requests 50 and 52 (2.2.3+keel31).
 
 ## What was asked
 
@@ -212,8 +212,8 @@ then the first boot runs.
    before any change. The apply succeeds with no secret file. No
    overlay changes state, and `keel diff` is clean after it.
 7. The upgrade test of decision 0090 on the 12 stable images and
-   OpenCloud passes before keel 0.23.174 and confconsole 2.2.3+keel30
-   go to trixie.
+   OpenCloud passes before confconsole 2.2.3+keel31 goes to trixie.
+   keel 0.23.175 goes there through the integrated gate.
 
 ## What this note does not change
 
