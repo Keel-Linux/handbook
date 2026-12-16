@@ -68,9 +68,17 @@ published image 19.0-26.
    1. Download the release as root into a directory that only root can
       write (`wp core download`). Verify it there against the checksums
       of WordPress (`wp core verify-checksums`). The site still runs.
-   2. Put the site in maintenance mode (`.maintenance`).
-   3. Save the database (`mysqldump`) and every core file (`tar`). The
-      site is in maintenance, so no write comes after the dump.
+   2. Put the site in maintenance mode (`.maintenance`, with a time
+      ahead: WordPress ignores one that is 10 minutes old). The
+      maintenance mode stops web requests only, so the executor also
+      holds the cron job of WordPress: the cron job does not start while
+      `/var/lib/keel-wordpress/cron-hold` exists, it runs with a shared
+      lock that the executor takes exclusive, and the must-use plugin
+      refuses wp-cron and `wp cron event run`. Then the executor waits
+      until no wp-cli process of the web user runs.
+   3. Take a checksum of the database (`CHECKSUM TABLE` of every
+      table). Save the database (`mysqldump`) and every core file
+      (`tar`).
    4. Replace the core with the release. Do not touch `wp-content` and
       `wp-config.php`.
    5. Put the ownership boundary back. Reload PHP-FPM.
@@ -79,9 +87,33 @@ published image 19.0-26.
    7. As the web user: `wp language core update`. A failure here is a
       warning only.
    8. Record the version in the option `keel_core_version`.
-   If a step from 1 to 3 fails, nothing was changed: the state is
-   `stopped`. If a step from 4 to 6 fails, the executor puts the saved
-   database and core files back: the state is `restored`.
+   Before step 6 the executor compares the checksum of the database
+   with the one of step 3, and after `update-db` it takes a new one.
+   What the executor puts back:
+   - A step from 1 to 3 fails: nothing was changed. The state is
+     `stopped`.
+   - Step 4 or 5 fails, or the database changed before step 6: only the
+     core files. The database was not changed by the executor. The
+     state is `restored`.
+   - `update-db` fails: the saved database and core files. The state is
+     `restored`.
+   - The verification after `update-db` fails and the checksum did not
+     change since `update-db`: the saved database and core files. The
+     state is `restored`.
+   - The verification fails and the checksum changed (or could not be
+     read): something else wrote, and the saved database would lose
+     it. The executor puts nothing back. The state is `held`: the site
+     stays in maintenance, the cron job stays held, and the timers and
+     the button do nothing. Over SSH the administrator runs
+     `keel-wordpress-update --held-restore` (put the saved copy back,
+     the write is lost) or `--held-keep` (keep the site as it is).
+   A run stopped by the time limit of the unit (90 minutes) or a
+   signal after the copy is `held` too; before the copy it changes
+   nothing (`stopped`). wp-cli as the web user reads no configuration
+   file, package or `wp-cli.yml` that the web user can write.
+   For systemd, a `restored` run of the units ends with success (the
+   status, wp-admin and the mail say what happened), so a failed unit
+   does not stay. Over SSH it ends with an error.
 4. **Root runs no code that the web user can write.** As root, wp-cli
    runs only `core download` and `core verify-checksums`. These two
    commands run before WordPress loads. They run with an empty
@@ -155,8 +187,11 @@ published image 19.0-26.
   work directory. They are owned by root.
 - It can make `wp core update-db` fail, because that command loads the
   plugins as the web user. Then the executor puts the saved copy back.
-  This is a denial of the update, not a gain of rights. Root gets a mail
-  for each restore: many "restored" mails can show a malicious plugin.
+  It can also write to the database during an update (the state is
+  `held`) or keep a wp-cli process running (the update stops). These
+  are a denial of the update, not a gain of rights, and no write is
+  lost. Root gets a mail each time: many "restored" or "held" mails can
+  show a malicious plugin.
 - It cannot make root load its code. Root runs wp-cli only before
   WordPress loads, with no configuration file and from a root
   directory.
@@ -185,6 +220,16 @@ lock in a daemon and gaps in the units. All are fixed in 19.0-28 and
 have tests. Not changed: the restore after a failed step that runs as
 the web user (the design), and the restore of the dump with the client
 of MariaDB 11.8.9, which has the sandbox mode.
+
+A third pass found that the cron job of WordPress (wp-cli, as the web
+user) is not stopped by the maintenance mode, so a restore could load
+the copy over its writes. 19.0-30 holds the cron job and decides the
+restore with checksums of the database (step 3 of the decision).
+
+A writer that the checksums cannot tell apart: a write by another
+process in the seconds while `update-db` itself runs. The web is in
+maintenance and the cron job is held, so only a process that connects
+to the database by itself can do this.
 
 ## Evidence
 
