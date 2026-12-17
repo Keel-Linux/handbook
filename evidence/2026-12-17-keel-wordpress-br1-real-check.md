@@ -1,4 +1,4 @@
-# Evidence: keel-wordpress revision 31, the BR1 real check and the operator journey
+# Evidence: keel-wordpress revisions 31 and 32, the BR1 real check and the operator journey
 
 Date: 2026-12-17, 04:00 to 04:57. Sites: the BR1 test VM and the BR2
 test VM, nested Proxmox VE. The time zone is UTC.
@@ -9,10 +9,22 @@ addresses of the test VMs are not shown.
 ## Verdict
 
 **PASS** for keel-wordpress revision 31 (keel-wordpress PR 66, merge
-`8e7c0dc`). The core update from wp-admin (minor and major), the plugin
-install, update and auto-update, the restore path, the held path (with a
-real signal) and the operator journey pass on BR1 with the packages of
-trixie.
+`8e7c0dc`) and revision 32 (PR 67). The core update from wp-admin (minor
+and major), the plugin install, update and auto-update, the restore path,
+the held path (with a real signal) and the operator journey pass on BR1
+with the packages of trixie.
+
+**Regression of revision 31, fixed in revision 32:** revision 31 opened
+a copy of the standard output of root (fd 7) in every mode, and wp-cli
+as the web user got it. Over SSH, plugin code could write to the
+terminal of root. A unit test found it after the merge (red on
+`8e7c0dc`). Revision 32 opens fd 7 only in `--held-restore` and
+`--held-keep`, and the real leg below shows that the web user's wp-cli
+has only fds 0, 1 and 2.
+
+**Not tested on real nodes:** a signal during `--follow` of a replica,
+and its failure path, which now uses `put_back_files`. The bats tests
+cover them; no pair was built for this check.
 
 **New defect, keel#463 (HIGH):** with a mail relay and `send_as`,
 Postfix loops when the relay refuses a recipient. Found in this check.
@@ -44,8 +56,10 @@ application.
   14 pass on port 587 and on port 465. No mail left the test network.
 - Web path: the panel steps log in over HTTPS with a real nonce and
   cookie. They connect to the global IPv6 address of the node on port
-  443. nginx sends port 443 to Anubis (`proxy_pass http://[::1]:8923`),
-  and Coraza is on. Anubis is in front of each panel step.
+  443. The nginx configuration sends port 443 to Anubis (`proxy_pass
+  http://[::1]:8923`), and Coraza is on. Thus the panel steps go through
+  Anubis. The client is not a browser, so this check shows no challenge
+  page of Anubis.
 
 ## Operator journey (CT 9703)
 
@@ -71,13 +85,13 @@ Record: 83 pass, 1 fail.
 | Leg | Result |
 | --- | --- |
 | M1 minor update from wp-admin | PASS: request 7.1.5 (302 `keel-update=queued`), status `done 7.1.4 -> 7.1.5`, unit `Result=success`, checksums verify, core files `root:root`, `wp-content/upgrade` and `plugins` `www-data` |
-| M2 plugins | PASS: update of duplicate-post 4.4 to 4.7 from wp-admin. Then 4.4 again, auto-update switched on in wp-admin, and the WordPress cron job (`wp_version_check`, as the web user) updated it to 4.7 by itself |
+| M2 plugins | PASS: update of duplicate-post 4.4 to 4.7 from wp-admin. Then 4.4 again, and auto-update switched on in wp-admin. The cron event `wp_version_check` of WordPress, started by hand as the web user (`wp cron event run`), updated it to 4.7 |
 | M3 restore path | PASS: a checksum failure was injected after the upgrade of the database, with no other write. Status `restored`, WordPress 7.1.5 again, no maintenance file, no cron hold, front 200, checksums verify |
 | M4 held path | PASS: a write and a checksum failure after the upgrade of the database. Status `held`, front 503, cron job held, the minor timer does nothing |
 | M4 signal | PASS: TERM to the process group during `--held-restore` (a slow load of the saved database). Status `held` again with "run --held-restore again", the marker is there, the log has its line once, and the operator sees the hold. `--held-keep` is then refused. A second `--held-restore`: status `restored`, WordPress 7.1.5, `db_version` 61833, front 200 |
 | M5 major update from wp-admin | PASS: the button form of wp-admin, status `done 7.1.5 -> 7.2`, `db_version` 64486, checksums verify, no maintenance file, front 200 |
 | M6 mail relay by confconsole | PASS: the Mail Relay screen (the real code of confconsole keel33, with scripted answers), first "Direct" (no relay, password file removed), then "Relay": port 465, login `sender`, Send as `sender@relay.test`. The screen found that the relay refuses `wordpress@wp-journey.example.org` and wrote `send_as`. Test message delivered. A WordPress password reset to `w2-reset-1797483076@journey.test`: `Return-Path: <sender@relay.test>`, `From: "WordPress (wordpress@wp-journey.example.org)" <sender@relay.test>`, `To:` and `X-Original-To:` the address WordPress used (not rewritten). `smtp_generic_maps` is empty |
-| Final | PASS: `keel-wp` exit 0, the spec has `appliance`, `overlays` and `mail`, `keel spec apply --system` 0 changes, `keel diff` no drift, anubis, crowdsec, nginx, PHP-FPM, MariaDB and Postfix active, no failed unit, queue empty, no upgrade waits |
+| Final | PASS: `keel-wp` exit 0, the spec has `appliance`, `overlays` and `mail`, `keel spec apply --system` 0 changes, `keel diff` no drift, anubis, crowdsec, nginx, PHP-FPM, MariaDB and Postfix active, no failed unit, queue empty |
 
 ## keel#463: mail loop
 
@@ -88,7 +102,10 @@ the bounce left with the sender `sender@relay.test`, not
 `double-bounce@`: the catch-all sender rewrite of keel took it. Thus
 Postfix did not stop the loop, and `notify_classes = bounce` doubled it.
 The queue grew to 34217 messages in about 8 minutes, and the load of the
-BR1 test VM went to 27.9. Postfix was stopped and the queue was
+BR1 test VM went to 27.9 (about 04:42 to 04:51). The loop needs a relay
+that refuses at RCPT time both the alerts address and the `send_as`
+address as a recipient. The test relay does this. A real relay that does
+the same was not tested. Postfix was stopped and the queue was
 deleted. The M6 leg ran after this, with `security.alerts` set to an
 address that the relay accepts. Details and a fix proposal are in
 keel#463.
@@ -125,3 +142,26 @@ CTs 9701, 9702, 9703 (BR1) and 9710, 9711 (BR2) are destroyed. CT 9702
 held a first journey run that stopped because the test copy of the
 journey lacked `tests/upgrade-checks.d`. That was a defect of the test
 copy, not of the node.
+
+## Revision 32 (CT 9704, BR1)
+
+- Image 19.0-26, then `apt-get update` and `apt-get full-upgrade` from
+  the node's own sources at 05:08. The Keel packages that came: keel
+  0.23.177, confconsole 2.2.3+keel33, inithooks 2.3.6+keel44 and anubis
+  1.29.0-0+keel1 (promoted to trixie after the download of 03:58 for
+  CT 9703). The other upgrades were Debian security updates. No other
+  Keel package was newer than in the image.
+- Files: keel-wordpress `8b442a3` (PR 67), bundle SHA-256 `356da1a1...`,
+  then `--setup`.
+- An update over SSH with a recorder in place of wp-cli: each wp-cli of
+  the web user had the descriptors 0, 1 and 2 only (and the one that
+  `ls` opens). No fd 7, 8 or 9.
+- Held path: a write and a checksum failure after the upgrade of the
+  database: status `held`, front 503. TERM to the process group during
+  `--held-restore`: held again, the marker is there, and the operator
+  sees the hold. `--held-keep` is refused. `--held-restore` again:
+  WordPress 7.1.4, front 200.
+- A normal update over SSH, 7.1.4 to 7.2: status `done`, checksums
+  verify, front 200, `systemctl is-system-running` says running.
+- CT 9704 is destroyed.
+
