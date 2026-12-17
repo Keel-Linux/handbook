@@ -165,3 +165,27 @@ copy, not of the node.
   verify, front 200, `systemctl is-system-running` says running.
 - CT 9704 is destroyed.
 
+## Revision 32, second state (CT 9705, BR1)
+
+An independent review of revisions 31 and 32 found one HIGH item: a
+signal while a failed update put its saved copy back gave a hold that
+accepted `--held-keep` on a partly restored site. Commit `6b30717` of PR
+67 writes the marker before each put back, makes the hold ignore
+signals, and starts the wp-cli of the web user in a new session made as
+root. The bats tests now send the signal to the process group, as
+systemd does. A medium item that is older (a process of the web user can
+keep the descriptor of the log) is keel-wordpress#68.
+
+- Image 19.0-26, `apt-get full-upgrade` from trixie, files of `6b30717`
+  (bundle SHA-256 `03156f8e...`), `--setup`.
+- An update over SSH with a checksum failure and no other write, so the
+  saved copy goes back. TERM to the process group while mysql loads the
+  saved database: status `held`, the marker is there, front 503.
+  `--held-keep` is refused. `--held-restore`: WordPress 7.1.4, marker
+  removed, front 200.
+- Each wp-cli of the web user: no terminal (`tty` is `?`) and the
+  descriptors 0 to 3 only.
+- A normal update over SSH, 7.1.4 to 7.2: status `done`, checksums
+  verify, `systemctl is-system-running` says running.
+- CT 9705 is destroyed.
+
