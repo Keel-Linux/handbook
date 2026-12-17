@@ -197,9 +197,10 @@ After the fix: GPTBot gets the deny page, a browser gets the challenge,
 the loopback with no browser user agent gets 200. The browser check
 through the challenge: every page 200, the search finds "webhook" in 3
 pages (the index came through Anubis with its cookie), the theme
-changes to navy, the sidebar closes. Two lines come from the challenge
-page and not from the book: a request for `/favicon.ico` (404) and the
-`blob:` URL of the worker of Anubis.
+changes to navy, the sidebar closes. Two lines are most likely from the
+challenge page and not from the book, which names its own icon: a
+request for `/favicon.ico` (404) and the `blob:` URL of the worker of
+Anubis. Without Anubis (Test 1) the check had neither.
 
 The Nginx test of `conf.d/main` needed the map of
 `conf.d/keel-anubis.conf` for the new route: without it, `nginx -t`
@@ -210,10 +211,12 @@ It is in keel-mdbook#2.
 repository exists.", the last line of git. It now names the `fatal:`,
 `error:` and "denied" lines, at most two.
 
-Broken commits with all overlays on (a preprocessor with a command, a
-chapter that is not there, a chapter path with `../`): each failed, the
-last good release stayed (200), `keel-mdbook check` exit 1 with the
-reason; no file `/tmp/pwned`.
+Two broken commits with all overlays on: a `book.toml` with a
+preprocessor that has a command, and a `SUMMARY.md` with a chapter that
+is not there (the same commit also had a chapter path with `../`, which
+mdbook did not reach; Test 4 has it alone). Each failed, the last good
+release stayed (200), and `keel-mdbook check` gave exit 1 with the
+reason. No file `/tmp/pwned`.
 
 The overlays off and then on, by one word each in the spec:
 
@@ -254,7 +257,7 @@ trixie packages, then the first boot with no person (the public book
 | overlays (0106) | the three on, active | the three on, active |
 | the book | fetch ok, build ok, `/`, `/print.html` 200, `keel-mdbook check` 0 | the same |
 | `keel diff`, `keel-mdbook diff` | 0, 0 | 0, 0 |
-| console | | `incus console --show-log` shows the confconsole screen of the book |
+| console | `/dev/tty1` is there, inithooks `TTYPath=/dev/tty1`, `incus console --show-log` shows the login prompt | `incus console --show-log` shows the confconsole screen of the book |
 
 The overlays off and on (one word, apply, diff) on k2-mb-maint: 11
 changes and 0 failed each way, `keel diff` exit 0, `keel-mdbook diff`
@@ -272,6 +275,22 @@ and the build work, and the host logs 0 denials.
 With the files of keel-mdbook#2 and #4 on both containers: a restart, a
 signed hostile push, a build, the journey checks `hook` and `search`
 pass on both, and the host logs 0 AppArmor denials.
+
+The contract of the commissioning (`tests/commission.yaml` of master)
+with the three overlays on, on both containers: the 5 command proofs
+exit 0, the 7 URLs give the status the contract wants (with
+`/.nojekyll` 404 and port 12321 200), the forbidden paths are not
+there, and the 6 services are active. The proof of the root password
+was not run (the password is the runner's). `zz-check` of master on the
+tree of CT 9751 fails only on the files that each node makes at its
+first boot, as it must on a node and not on an image. The layer build
+itself is the round's: it did not run with these changes.
+
+For the lxc-interactive and vm-iso passes: confconsole keel33 shows
+"Turn on CrowdSec?", "Turn on Coraza?" and "Turn on Anubis?" when a
+person is at the console. They are not in `questions:` of the contract.
+The runner sends Enter to a screen that is not a question of the
+contract (`lib/commission/console.sh`), so it takes Yes, the default.
 
 ## For the release round
 
