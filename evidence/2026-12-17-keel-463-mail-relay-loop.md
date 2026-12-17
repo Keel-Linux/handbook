@@ -136,3 +136,47 @@ PASS: no loop, one bounce, queue empty, no failed unit. Open: running
 nodes get the fix only at their next apply, and `keel diff` does not see
 the old tables. Logs: workspace of agent G3 (`repos/agentG3/mail463/logs`).
 CTs 9577 and 9578 are destroyed.
+
+## Addendum: the upgrade puts the fix in place (keel PR 464 head bc65ed8)
+
+The review of PR 464 found that a running node keeps the old tables until
+a person runs apply, and that `keel diff` does not see them. PR 464 now
+adds `keel mail refresh` (the mail section alone, converged again) and
+the postinst runs it on a node that has `/etc/postfix/keel_sender_canonical`.
+The `From:` lines for the notices of Postfix now match the address only,
+not a display name or a tag.
+
+Real test, BR2, new CTs 9577 (relay, `10.218.88.137`) and 9578 (keel-web
+19.0-17, upgraded from `trixie` to keel 0.23.177, then the mail section
+with `send_as` and an apply):
+
+```
+4e303d4a5e4c225319d0a469f2596622ce64118112e0a0a9c4e4d4e1bb57c832  keel_0.23.178_all.deb   (head bc65ed8, local build)
+-- 0.23.177 state
+bounce, resource, software
+/^.+$/ sender@relay.test
+$ apt-get install ./keel_0.23.178_all.deb ./confconsole_2.2.3+keel34_all.deb
+Setting up keel (0.23.178) ...
+mail.relay: write /etc/postfix/keel_sender_canonical: senders become sender@relay.test (mode 0644): done
+mail.relay: write /etc/postfix/keel_from_header: senders become sender@relay.test (mode 0644): done
+mail.relay: write /etc/postfix/main.cf: notify_classes (mode 0644): done
+mail.relay: reload postfix (systemctl try-reload-or-restart postfix.service): done
+mail refresh: 4 change(s), 0 failed
+-- after the upgrade only (no apply)
+resource, software
+/^("")$/ ${1}
+/^(double-bounce(@.*)?)$/ ${1}
+/^(mailer-daemon(@.*)?)$/ ${1}
+/^.+$/ sender@relay.test
+-- probe (one notice to root, refused by the relay)
+queue max 0, now 0; smtp lines: 2; bounce lines: 1; bounce from=<>
+failed: 0 diff: 0
+```
+
+PASS. The upgrade alone stops the loop. CTs 9577 and 9578 are destroyed.
+
+Trade-off, written in keel docs/spec.md: the senders of Postfix itself
+(`double-bounce`, `MAILER-DAEMON`) are not rewritten, so a relay that
+accepts only the `send_as` sender refuses a notice of Postfix itself (a
+full queue, a software error), and Postfix discards it. That is the
+cost of the guard against a loop.
