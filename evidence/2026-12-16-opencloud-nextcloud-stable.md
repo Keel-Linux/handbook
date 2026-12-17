@@ -13,6 +13,9 @@ The images in this file are not signed and are not published.
 
 ## Verdict
 
+**Update of 2026-12-17:** OpenCloud 19.0-8 is superseded. The release round
+builds all the images again (see "Addendum of 2026-12-17").
+
 **OpenCloud 19.0-8 is ready for the signature.** **Nextcloud is not
 ready: it has no image yet.** The image build accepts only a keel from the
 Keel archive (`trixie`), and the keel with the fix of keel issue 452 is
@@ -319,7 +322,7 @@ The steps after the gated keel is in `trixie`:
 | keel-core 54 (core 19.0-18) | merged `da02f7b` |
 | apt 160 (`opencloud`, `opencloud-web` to `trixie`) | merged `a389c48` |
 | `.github` 85 (the runner answers the kernel reboot dialog) | merged `b46de76` |
-| keel-core 56, keel-nextcloud 32 | open, on hold (above) |
+| keel-core 56, keel-nextcloud 32 | merged 2026-12-17 (addendum) |
 | keel issue 450 (keel recommends `mariadb-backup`) | open |
 | keel issue 458 (a ready copy is given again for up to 1 h) | open, low |
 | keel issue 352 (the flake of the alert test) | open |
@@ -341,4 +344,102 @@ and of Nextcloud to 0.23.173), `k0090/` (0090 to 0.23.174), `nc-round/`
 build and pool scripts), and `repos/program-stable-all/state-N.md`. The
 records of the passes are under `evidence/commission-opencloud-2026-12-16/`
 and `evidence/commission-nextcloud-2026-12-16/` of the workstation.
+
+## Addendum of 2026-12-17 (agent N2)
+
+Date: 2026-12-17, 03:45 to 05:00. keel 0.23.177, confconsole
+2.2.3+keel33, inithooks 2.3.6+keel44 and anubis 1.27.0-0+keel5 are in
+`trixie` (apt pull request 167). The release round builds all the images
+again, so this work makes no image.
+
+### Results
+
+| Part | Result |
+| --- | --- |
+| keel-core 56 (core 19.0-19) and keel-nextcloud 32 (Nextcloud 19.0-15) | Changelogs changed to keel 0.23.177 of `trixie` and the pool of the round (the pool stable-12 was never in an archive). CI green. **Merged**: keel-core `9592c3e`, keel-nextcloud `d24a740`. The tree of each merge is the tree of the pull request head. The heads that the 2026-12-16 builds used differ only in the changelog text |
+| Nextcloud `cloud_simple` on keel 0.23.177 | **PASS**, 95 checks, 0 failed (laboratory template, below). The replica took the physical copy: copy 7 s, pull of 1040748 bytes 7 s, prepare 22 s, swap 9 s, about 48 s in all (0.23.173: about 935 s) |
+| keel-nextcloud issue 7 on keel 0.23.177 | **PASS**: 12 rounds on the primary of that pair, MariaDB stopped 15 s each time, `cron.php` ran at the stop in 3 rounds; the unit ended inactive and successful 12 of 12 times, 0 failed units on the two nodes, the replica replicates after the rounds |
+| keel-ntfy issue 17 | **Fixed**, keel-ntfy 18 merged `39635b7` (image 19.0-11). Real test below |
+| keel-opencloud issue 12 | Fix written and tested, **not merged**: it needs a keel change (keel 462, confconsole 54, keel-opencloud 13, all on hold for the integrated gate). Real test below |
+| Incus check of OpenCloud | **Not done**: the Incus VM 9681 was destroyed at 03:44 (agent U clean-up) |
+
+The laboratory template: `debian-13-keel-nextcloud_19.0-14_amd64.tar.zst`
+(SHA-256 `2445fd7d...`) with `apt-get upgrade` from `trixie` in a
+chroot: keel 0.23.173 to 0.23.177, confconsole keel29 to keel33,
+inithooks keel43 to keel44, anubis to keel5 (12 packages, `dpkg --audit`
+clean). SHA-256 `757791ab39d85fd65a2e63588d18e39a90e25836fbe78aa93b2f0ed014a9dd14`.
+It is not a release image. The pair was CT 9623 (BR1) and CT 9624 (BR2),
+with netem 250 ms between the sites. The record is
+`evidence/commission-nextcloud-2026-12-16/lab-177-cs/` of the workstation.
+
+### keel-ntfy issue 17 (Anubis on, port 80)
+
+CT 9625 (BR1), ntfy 19.0-10 of stable 2026-12-08, preseed with
+`anubis: enabled`, then `apt-get upgrade` from `trixie`.
+
+| Request | 19.0-10 file | File of pull request 18 |
+| --- | --- | --- |
+| `http://127.0.0.1/v1/health`, the IPv4 address, the IPv6 address | 200 (ntfy in plain HTTP) | 301 to the same URL on HTTPS |
+| A publish with the token on port 80 | 200 (published in plain HTTP) | 301, not published |
+| Health and publish on 443 | 200 | 200 |
+| `/keel-health` on 443 and on the loopback port 80 | 204 | 204 |
+| A Firefox user agent on 443 (ntfy passes Anubis, decision 0063) | 200, no challenge | 200, no challenge |
+| The ACME challenge on port 80 | served, 200 | served, 200 |
+
+`nginx -t` passed, 0 failed units. The preseed pass of the commissioning
+contract of keel-ntfy now has Anubis on. A running node gets the fix only
+from a new image: the file is in the image, not in a package.
+
+### keel-opencloud issue 12 (the overlays that the installer offers)
+
+The installer of decision 0106 offers CrowdSec, Coraza and Anubis in the
+simple mode, Yes first, and turns them on when nobody can answer. No key
+of an appliance manifest can stop this in keel 0.23.177: the list of the
+offered overlays is in confconsole, and keel refuses an unknown manifest
+key. The fix adds the key `refuses:` (keel 0.23.178, pull request 462):
+a refused overlay is disabled in every mode, the facts name it, `keel spec
+validate` and `apply` refuse a spec that turns it on, and confconsole
+(keel34, pull request 54) does not ask about it.
+
+Measured on OpenCloud 19.0-8 with `apt-get upgrade` from `trixie`, and a
+headless preseed that declares the mode but no overlay:
+
+- **Before the fix (CT 9621, BR1)**: the first boot wrote CrowdSec,
+  Coraza and Anubis enabled. `status.php` answered 301 to itself (5
+  redirects), the logon answered 301. Coraza answered 403 to every
+  WebDAV method but GET (rule 911100: PUT, PROPFIND, MKCOL, MOVE, COPY,
+  DELETE). So Coraza also breaks OpenCloud, and keel-opencloud 13
+  refuses both: `refuses: [anubis, coraza]`.
+- **After the fix, headless (CT 9622, BR1; keel 0.23.178 deb SHA-256
+  `6649ed21...`, confconsole keel34 `9aae6068...`, manifest of
+  keel-opencloud 13)**: CrowdSec enabled, Coraza and Anubis disabled. The
+  checks of the upgrade test 6 of 6, a PUT and GET of 50 MiB (same
+  SHA-256), MKCOL 201, MOVE 201, COPY 201, PROPFIND 207, DELETE 204, 0
+  failed units, `keel diff` 0.
+- **After the fix, on a terminal (CT 9631, BR2)**: the mode step asked
+  "Turn on CrowdSec?" only. The spec has Coraza and Anubis disabled.
+- **Refusal**: with `anubis: enabled` (and then with `coraza: enabled`)
+  `keel spec apply --system` exits 3 with `overlays.anubis: enabled, but
+  opencloud refuses anubis (its manifest, refuses:): write disabled`, and
+  changes nothing.
+
+keel-web issue 46 (the Anubis front passes each `.js` file with no
+challenge) does not apply to OpenCloud, which refuses Anubis.
+
+### What the round builds
+
+- keel-core `9592c3e` (19.0-19), keel-nextcloud `d24a740` (19.0-15),
+  keel-ntfy `39635b7` (19.0-11).
+- keel-opencloud: the master `276d4d8` with no change would loop when
+  Anubis is on and give 403 to WebDAV when Coraza is on, and the
+  installer turns both on. keel-opencloud 13 (19.0-9) needs keel 0.23.178
+  in `trixie` (its build validates the manifest with the image keel).
+- The pool must hold `mariadb-backup` of the version of `mariadb-server`,
+  or the image check of Nextcloud stops the build.
+
+### Clean-up of 2026-12-17
+
+CTs 9621, 9622, 9623, 9625 (BR1) and 9624, 9630, 9631 (BR2) were
+destroyed. The laboratory template stays on both test VMs until the round
+ends. Logs: `repos/agentN/n2/logs/` of the workstation.
 
