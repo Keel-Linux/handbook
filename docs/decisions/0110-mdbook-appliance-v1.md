@@ -40,7 +40,11 @@ it, as it asks for the domain name.
   site of the appliance there would be replicated state.
 - On Incus with kernel 6.1, `DynamicUser` fails and `PrivateNetwork`
   has no effect (agent U, 2026-12-16). So no Keel unit uses
-  `DynamicUser`.
+  `DynamicUser`. `PrivateNetwork` also logs two AppArmor denials on the
+  host at each start, so no unit of keel-mdbook uses it from 19.0-3:
+  an IP deny list and `AF_UNIX` as the only address family keep the
+  build and the webhook off the network on every host (evidence of
+  2026-12-16, Test 7).
 
 ## Decision
 
