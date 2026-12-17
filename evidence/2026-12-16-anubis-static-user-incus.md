@@ -132,6 +132,9 @@ On u-wp-bw (H2), before the fix of Anubis:
 | --- | --- | --- | --- | --- |
 | `anubis` | 1.27.0-0+keel5 | Keel-Linux/anubis PR 10, merge `28b619cb` | `1ec9d1f05e5ca0bb7b8facedce48b7206c1a1d701ad77af1960bf6cd8166dae0` | `trixie-testing` (apt PR 165) |
 | `inithooks` | 2.3.6+keel44 | Keel-Linux/inithooks PR 78, merge `76459bf` | `2e6234b6ff2f07ba0571c563d721064fef39e1ff7fd61d06554bb4a67b6a4edc` | `trixie-testing` (apt PR 161) |
+| `keel` | 0.23.177 | Keel-Linux/keel PR 457, merge `ffa5e74` | `e9c49d8252e1ecc4022b1548e8521a81cbe874c09be2e30523389df19677cd23` | `trixie-testing` (apt PR 166) |
+
+All 3, with `confconsole` 2.2.3+keel33, go to `trixie` in apt PR 167.
 
 The build host built both with `bin/build-package`. `gpgv` on
 `dists/trixie-testing/InRelease`: a good signature from the archive key
@@ -189,11 +192,23 @@ keel issue 455, `keel access invite` (it starts the listener
 
 The invites were cancelled after the test.
 
-The upgrade test of decision 0090 on the published images is in the
-evidence of the integrated gate of keel 0.23.177.
+The integrated gate of keel 0.23.177 (23 of 23 cases) and the upgrade
+test of decision 0090 on the published images, with the Anubis overlay
+on and off, passed with these 4 packages:
+`evidence/2026-12-16-keel-0.23.177-integrated-gate-and-0090-upgrade-test.md`.
+With the overlay on, `anubis@keel` runs as `_anubis` after the
+upgrade; with it off, it stays inactive.
 
 ## Open items
 
+- Keel-Linux/keel issue 460: the processes of one function share a
+  user, and a new invite listener can be read through `/proc/PID/mem`
+  before it makes itself not dumpable (MEDIUM, found by the security
+  review of keel PR 457). The fix must be tested on a Debian 12 Incus
+  host first.
+- `anubis` 1.29.0-0+keel1 (GHSA-5gwm-367w-7fgj) is merged in the
+  package repository and passed the real test on the Debian 12 Incus
+  host; it follows with its own upgrade test.
 - The published images still have `inithooks` keel43 and `anubis`
   keel4. An image round brings the fixed packages into the images.
 - Keel-Linux/.github issue 84: `firstboot.no-fatal` passes when the log
