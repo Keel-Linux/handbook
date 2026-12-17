@@ -426,6 +426,29 @@ headless preseed that declares the mode but no overlay:
 keel-web issue 46 (the Anubis front passes each `.js` file with no
 challenge) does not apply to OpenCloud, which refuses Anubis.
 
+### Later tests of 2026-12-17 (05:00 to 05:15)
+
+- **OpenCloud, a preseed that declares `anubis: enabled`** (CT 9622
+  again, BR1, the same debs as above): the first boot refused the spec
+  (`[10keel-system] Error: ... overlays.anubis: enabled, but opencloud
+  refuses anubis`), keel-notify sent a critical alert ("first boot
+  refused its spec"), and the boot carried on. Nothing of the spec was
+  converged: CrowdSec inactive, the firewall not enforced, Anubis off
+  (`keel-default`). OpenCloud answered `status.php` 200. This is the
+  path of every refused spec. keel 462 now says `Breaks: confconsole (<<
+  2.2.3+keel34~)`, because confconsole keel33 with keel 0.23.178 would
+  turn a refused overlay on with nobody to ask and so make this path.
+- **ntfy, headless 0106 install** (CT 9632, BR2, ntfy 19.0-10 with
+  `trixie`): CrowdSec, Coraza and Anubis were enabled. With Coraza on, a
+  PUT publish and a PUT of an attachment answered 403 (rule 911100), and
+  a POST whose text has `<script>` answered 403. A POST of plain text or
+  of JSON answered 200. With Coraza off: PUT 200. keel-ntfy issue 19.
+  The file of keel-ntfy 18 gave the 301 on port 80 with the three
+  overlays on.
+- The appliance job of keel-opencloud 13 passed: it boots the published
+  layer, not the manifest of the pull request. The check of the manifest
+  is `keel manifest validate opencloud` in `conf.d/main` at build time.
+
 ### What the round builds
 
 - keel-core `9592c3e` (19.0-19), keel-nextcloud `d24a740` (19.0-15),
