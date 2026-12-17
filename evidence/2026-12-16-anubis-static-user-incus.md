@@ -206,9 +206,24 @@ upgrade; with it off, it stays inactive.
   before it makes itself not dumpable (MEDIUM, found by the security
   review of keel PR 457). The fix must be tested on a Debian 12 Incus
   host first.
-- `anubis` 1.29.0-0+keel1 (GHSA-5gwm-367w-7fgj) is merged in the
-  package repository and passed the real test on the Debian 12 Incus
-  host; it follows with its own upgrade test.
+- Keel-Linux/common issue 93: `anubis` 1.29.0 logs 3 WARN lines at
+  each start (a deprecated flag, and geoip checks with no database).
+- Keel-Linux/keel-opencloud issue 12 and Keel-Linux/keel-ntfy issue
+  17: the images do not work as they should with the Anubis overlay on
+  (found by the upgrade test; not from these packages).
+
+## anubis 1.29.0
+
+`anubis` 1.29.0-0+keel1 (upstream 1.29.0, with the fix of
+GHSA-5gwm-367w-7fgj) comes after keel5 with the same unit and user.
+Real test on H2 (u-wp-bw3 with keel 0.23.173, u-wp-bw4 with keel
+0.23.177), keel5 to 1.29.0 with `dpkg -i` of the file of the build host
+(sha256 `ff04164a8d62d2d9316f30db199a2f369b7a545b16b31a92a02c220f8729f264`):
+active as `_anubis`, marker and key not changed, apply 0 changes, diff
+no drift, browser challenged, GPTBot denied, 0 AppArmor denials in 30 s.
+The upgrade test of decision 0090: 11 of 11 runs PASS,
+`evidence/2026-12-17-anubis-1.29.0-upgrade-test.md`. It goes to
+`trixie` in apt PR 169.
 - The published images still have `inithooks` keel43 and `anubis`
   keel4. An image round brings the fixed packages into the images.
 - Keel-Linux/.github issue 84: `firstboot.no-fatal` passes when the log

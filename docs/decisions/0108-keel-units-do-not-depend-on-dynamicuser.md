@@ -81,7 +81,7 @@ there it is an extra protection, and the unit starts without it.
 
 | Package | Unit | Before | After |
 | --- | --- | --- | --- |
-| `anubis` 1.27.0-0+keel5 | `anubis@.service` | `DynamicUser=yes` | `User=_anubis`, `RemoveIPC=yes`, state and cache directories 0700 |
+| `anubis` 1.27.0-0+keel5 and later | `anubis@.service` | `DynamicUser=yes` | `User=_anubis`, `RemoveIPC=yes`, state and cache directories 0700 |
 | `keel` 0.23.177 (keel pull request 457) | the relay of `network.access` (`keel-access-relay-<port>.service`, written by `keel spec apply`) | `DynamicUser=yes` | `User=_keel-relay` |
 | `keel` 0.23.177 (keel pull request 457) | the transient units that `systemd-run` starts: `keel-mesh-listen@`, `keel-access-listen@`, `keel-mesh-members-listen`, `keel-vip-control` | `DynamicUser=yes` | `User=_keel-invite`, `_keel-members`, `_keel-vip`; the process sets `no_new_privs` and is not dumpable |
 | `inithooks` 2.3.6+keel44 | `inithooks.service` | `TTYPath=/dev/tty1` only | on `/dev/console` in a container that has no `/dev/tty1` (inithooks issue 77) |
@@ -100,8 +100,8 @@ A first boot runs before any upgrade. An Incus container made from an
 image of release 2026-12-08 or older stops at the first boot when it has
 no `/dev/tty1`. Give it `raw.lxc: lxc.tty.max = 2`, or use an image that
 has `inithooks` 2.3.6+keel44 or later. On a running node, `apt upgrade`
-brings `anubis` 1.27.0-0+keel5 and keel 0.23.177 or later when they
-are in the suite that the node follows.
+from `trixie` brings `anubis` 1.27.0-0+keel5 or later and keel
+0.23.177 or later (in `trixie` since 2026-12-17).
 
 ## Not changed
 
@@ -113,6 +113,10 @@ are in the suite that the node follows.
 
 ## Open
 
+- Keel-Linux/keel issue 460: the processes of one function share a
+  user; a new listener can be read through `/proc/PID/mem` before it
+  makes itself not dumpable. A fix with `PrivatePIDs=` must first be
+  tested on a Debian 12 Incus host (decision 3).
 - The published images have `inithooks` keel43 and `anubis` keel4
   until the next image round.
 - `firstboot.no-fatal` of the harness passes when the log is not there
